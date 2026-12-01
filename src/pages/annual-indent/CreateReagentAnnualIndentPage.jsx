@@ -364,6 +364,17 @@ export default function CreateReagentAnnualIndentPage() {
 
   // Freeze Indent
   const handleFreeze = async () => {
+    if (!headerInfo.indentId || headerInfo.indentId === 0) {
+      alert('Please generate Indent No first');
+      return;
+    }
+    const validItemCount = items.filter(r => Number(r.facilityIndentQty || 0) > 0).length;
+    if (items.length === 0 || validItemCount === 0) {
+      const errMsg = 'Cannot freeze an empty indent. Please upload or add at least one item in the items table before freezing.';
+      setError(errMsg);
+      alert(errMsg);
+      return;
+    }
     if (!window.confirm('Are you sure you want to finalize and freeze this Reagent Annual Indent? Once frozen, items cannot be edited.')) {
       return;
     }

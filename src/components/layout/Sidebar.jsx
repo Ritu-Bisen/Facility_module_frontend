@@ -27,14 +27,14 @@ export default function Sidebar() {
     }
   }, [user, isLoaded, loading, dispatch]);
 
-  const localFacType = (localStorage.getItem('facilityType') || '').trim().toUpperCase();
-  const localFacTypeId = (localStorage.getItem('facilityTypeId') || '').trim();
-  const localRoleName = (localStorage.getItem('roleName') || '').trim().toUpperCase();
-
   const userFacTypeCode = (user?.facilityTypeCode || '').trim().toUpperCase();
   const userFacTypeName = (user?.facilityTypeName || user?.facilityType || '').trim().toUpperCase();
   const userRoleName = (user?.roleName || '').trim().toUpperCase();
   const reduxFacType = (facilityType || '').trim().toUpperCase();
+
+  const localFacType = (userFacTypeCode || userFacTypeName || localStorage.getItem('facilityType') || '').trim().toUpperCase();
+  const localFacTypeId = String(user?.facilityTypeId || user?.facilityTypeID || localStorage.getItem('facilityTypeId') || '').trim();
+  const localRoleName = (userRoleName || localStorage.getItem('roleName') || '').trim().toUpperCase();
 
   // Facility check for DH, DME, DME MC / MC logins
   const isDhDmeMcFacility = 
@@ -178,11 +178,16 @@ export default function Sidebar() {
           ] : []),
           ...(isChcFacility ? [
             { screenId: 'ai_chc_approval', screenUrl: '/annual-indent/chc-approval', screenName: 'Approval of Forwarded Indents(Only For Parent CHC/CH)', canView: true },
-            { screenId: 'ai_chc_status_report', screenUrl: '/annual-indent/chc-status-report', screenName: 'Status Report of Uploaded and Forwarded Indent(Only for Parent CHC/CH)', canView: true }
+            { screenId: 'ai_chc_status_report', screenUrl: '/annual-indent/chc-status-report', screenName: 'Status Report of Uploaded and Forwarded Indent(Only for Parent CHC/CH)', canView: true },
+            { screenId: 'ai_chc_preapproval_report', screenUrl: '/annual-indent/chc-preapproval-report', screenName: 'CHC Preapproval Report', canView: true }
           ] : []),
           ...(isCmhoUser ? [
+            { screenId: 'ai_cmho_approval', screenUrl: '/annual-indent/cmho-approval', screenName: 'Approval of forwarded indents', canView: true },
             { screenId: 'ai_cmho_status_report', screenUrl: '/annual-indent/cmho-status-report', screenName: 'Status Report for Uploaded and Forwarded Indents(Only for CMHO)', canView: true },
             { screenId: 'ai_bmo_approved_status', screenUrl: '/annual-indent/bmo-approved-status', screenName: 'BMO approved status', canView: true }
+          ] : []),
+          ...((isChcFacility || isCmhoUser) ? [
+            { screenId: 'ai_approved_indent_report', screenUrl: '/annual-indent/approved-indent-report', screenName: 'Approved Indent Report', canView: true }
           ] : []),
           ...(isMcFacility ? [
             { screenId: 'ai_mc_ai', screenUrl: '/annual-indent/medical-college-ai', screenName: 'Medical College AI', canView: true },
@@ -276,7 +281,17 @@ export default function Sidebar() {
           }
 
           // Annual Indent Distribution and BMO Approved Status only allowed for CMHO
-          if (!isCmhoUser && (url.includes('distribution') || name.includes('distribution') || url.includes('bmo-approved-status') || name.includes('bmo approved status') || url.includes('paindindaprovalofbmosatus'))) {
+          if (!isCmhoUser && (url.includes('distribution') || name.includes('distribution') || url.includes('bmo-approved-status') || name.includes('bmo approved status') || url.includes('paindindaprovalofbmosatus') || url.includes('cmhoapproval') || url.includes('cmho-approval'))) {
+            return false;
+          }
+
+          // Approved Indent Report only allowed for CHC and CMHO
+          if (!isChcFacility && !isCmhoUser && (url.includes('approved-indent-report') || name.includes('approved indent report') || url.includes('facilityannualindentapprovalstatus'))) {
+            return false;
+          }
+
+          // CHC Preapproval Report only allowed for CHC
+          if (!isChcFacility && (url.includes('chc-preapproval-report') || name.includes('chc preapproval report') || url.includes('chcpreapprovalreport') || (name.includes('preapproval') && name.includes('report')))) {
             return false;
           }
 
@@ -340,13 +355,21 @@ export default function Sidebar() {
         if (sUrl.includes('reagentanualindentmain') || sName.includes('upload and forward reagent') || sUrl.includes('reagentanualitemindent')) {
           return { ...s, screenUrl: '/non-edl-annual-indent/upload-forward-reagent' };
         }
-        if (sUrl.includes('chcapproval') || (sName.includes('approval of forwarded indent') && !sName.includes('(dao)'))) {
+        if (sUrl.includes('cmhoapprovalmain') || sUrl.includes('cmhoapproval') || sUrl.includes('cmho-approval')) {
+          if (!isCmhoUser) return null;
+          return { ...s, screenName: 'Approval of forwarded indents', screenUrl: '/annual-indent/cmho-approval' };
+        }
+        if (sUrl.includes('chcapproval') || (sName.includes('approval of forwarded indent') && !sName.includes('(dao)') && !isCmhoUser)) {
           if (!isChcFacility) return null;
           return { ...s, screenName: 'Approval of Forwarded Indents(Only For Parent CHC/CH)', screenUrl: '/annual-indent/chc-approval' };
         }
         if (sUrl.includes('chcannualindentstatus') || (sName.includes('status report') && (sName.includes('chc') || sName.includes('ch')))) {
           if (!isChcFacility) return null;
           return { ...s, screenName: 'Status Report of Uploaded and Forwarded Indent(Only for Parent CHC/CH)', screenUrl: '/annual-indent/chc-status-report' };
+        }
+        if (sUrl.includes('chcpreapprovalreport') || sUrl.includes('chc-preapproval-report') || sName.includes('chc preapproval report') || (sName.includes('preapproval') && sName.includes('report'))) {
+          if (!isChcFacility) return null;
+          return { ...s, screenName: 'CHC Preapproval Report', screenUrl: '/annual-indent/chc-preapproval-report' };
         }
         if (sUrl.includes('cmhoannualindentstatus') || sName.includes('status report for uploaded and forwarded indents(only for cmho)')) {
           if (!isCmhoUser) return null;
@@ -355,6 +378,10 @@ export default function Sidebar() {
         if (sUrl.includes('paindindaprovalofbmosatus') || sUrl.includes('bmo-approved-status') || sName.includes('bmo approved status') || sName.includes('bmo forwarded status')) {
           if (!isCmhoUser) return null;
           return { ...s, screenName: 'BMO approved status', screenUrl: '/annual-indent/bmo-approved-status' };
+        }
+        if (sUrl.includes('facilityannualindentapprovalstatus') || sName.includes('approved indent report') || sName.includes('annual indent approval status')) {
+          if (!isChcFacility && !isCmhoUser) return null;
+          return { ...s, screenName: 'Approved Indent Report', screenUrl: '/annual-indent/approved-indent-report' };
         }
         if (sUrl.includes('daoapproval') || sName.includes('approval of forwarded indent(dao)')) {
           return { ...s, screenName: 'Approval Of Forwarded Indent(DAO)', screenUrl: '/annual-indent/dao-approval' };

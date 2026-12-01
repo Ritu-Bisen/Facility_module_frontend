@@ -543,8 +543,16 @@ export default function CreateAnnualIndentAyushPage() {
       alert('Please generate Indent No first');
       return;
     }
+    const validItemCount = items.filter(r => Number(r.facilityIndentQty || 0) > 0).length;
+    if (items.length === 0 || validItemCount === 0) {
+      const errMsg = 'Cannot freeze an empty indent. Please upload or add at least one item in the items table before freezing.';
+      setError(errMsg);
+      alert(errMsg);
+      return;
+    }
     if (window.confirm('Are you sure you want to Freeze and finalize this Annual Indent?')) {
       try {
+        setError('');
         await axios.post('/ayush-annual-indent/create/freeze', {
           finYearId: selectedFinYear,
           indentId: headerInfo.indentId
@@ -556,7 +564,9 @@ export default function CreateAnnualIndentAyushPage() {
         }, 1200);
       } catch (err) {
         console.error('Failed to freeze indent:', err);
-        alert('Failed to freeze annual indent');
+        const serverMsg = err.response?.data?.error || err.response?.data?.message || 'Failed to freeze annual indent';
+        setError(serverMsg);
+        alert(serverMsg);
       }
     }
   };

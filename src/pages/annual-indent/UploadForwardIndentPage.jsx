@@ -573,7 +573,7 @@ export default function UploadForwardIndentPage() {
                                   {row.nocNumber}
                                 </Link>
                               ) : (
-                                <span className="font-bold text-slate-800 dark:text-slate-200 select-none">
+                                <span className="font-bold text-slate-800 dark:text-slate-200 select-text">
                                   {row.nocNumber}
                                 </span>
                               )}

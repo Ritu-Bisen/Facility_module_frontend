@@ -4,6 +4,7 @@ import Sidebar from '../../components/layout/Sidebar';
 import Footer from '../../components/layout/Footer';
 import axios from '../../api/axios';
 import { useAuth } from '../../hooks/useAuth';
+import { getCurrentAndFutureFinYears } from '../../utils/indentYearHelper';
 import {
   ArrowPathIcon,
   ArrowDownTrayIcon,
@@ -56,7 +57,7 @@ export default function CmhoStatusReportPage() {
   const { user } = useAuth();
 
   const [finYears, setFinYears] = useState([]);
-  const [selectedFinYear, setSelectedFinYear] = useState('547');
+  const [selectedFinYear, setSelectedFinYear] = useState('548');
   const [reportList, setReportList] = useState([]);
   const [loading, setLoading] = useState(false);
   const [dropdownLoading, setDropdownLoading] = useState(true);
@@ -75,15 +76,30 @@ export default function CmhoStatusReportPage() {
         const res = await axios.get('/cmho-annual-indent/fin-years');
         if (res.data?.success && Array.isArray(res.data.data)) {
           setFinYears(res.data.data);
-          // Prefer 547 or current year or first item
-          const has547 = res.data.data.find(fy => String(fy.accYrSetId) === '547');
-          const currentFy = res.data.data.find(fy => fy.isCurrent);
-          if (has547) {
-            setSelectedFinYear('547');
-          } else if (currentFy) {
-            setSelectedFinYear(String(currentFy.accYrSetId));
+          const { futureFyShort, futureFyFull } = getCurrentAndFutureFinYears();
+
+          // Prefer future financial year (e.g. 2027-2028 / 27-28 / id 548)
+          const futureFy = res.data.data.find(fy => {
+            const text = String(fy.accYear || '').trim();
+            return text === futureFyFull ||
+              text.includes(futureFyFull) ||
+              text === futureFyShort ||
+              text.includes(futureFyShort) ||
+              String(fy.accYrSetId) === '548';
+          });
+
+          const currentIndex = res.data.data.findIndex(fy => fy.isCurrent);
+          let defaultFy = null;
+          if (futureFy) {
+            defaultFy = futureFy;
+          } else if (currentIndex > 0) {
+            defaultFy = res.data.data[currentIndex - 1]; // One year in the future
           } else if (res.data.data.length > 0) {
-            setSelectedFinYear(String(res.data.data[0].accYrSetId));
+            defaultFy = res.data.data[0];
+          }
+
+          if (defaultFy) {
+            setSelectedFinYear(String(defaultFy.accYrSetId));
           }
         }
       } catch (err) {

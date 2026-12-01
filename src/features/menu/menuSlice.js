@@ -33,12 +33,21 @@ const menuSlice = createSlice({
       state.menus = [];
       state.permissions = {};
       state.facilityType = null;
+      state.loading = false;
       state.isLoaded = false;
       localStorage.removeItem('userMenuData');
     }
   },
   extraReducers: (builder) => {
     builder
+      .addCase('auth/logout', (state) => {
+        state.menus = [];
+        state.permissions = {};
+        state.facilityType = null;
+        state.loading = false;
+        state.isLoaded = false;
+        localStorage.removeItem('userMenuData');
+      })
       .addCase(fetchMyMenus.pending, (state) => {
         state.loading = true;
         state.error = null;

@@ -2,12 +2,14 @@ import React, { useState, useEffect, useCallback } from 'react';
 import Header from '../components/layout/Header';
 import Sidebar from '../components/layout/Sidebar';
 import Footer from '../components/layout/Footer';
-import axios from 'axios';
+import api from '../api/axios';
 import { toast } from 'react-hot-toast';
-import { PencilIcon, TrashIcon, CheckIcon, XMarkIcon, MagnifyingGlassIcon, PlusIcon } from '@heroicons/react/24/outline';
+import { PencilIcon, TrashIcon, CheckIcon, XMarkIcon, MagnifyingGlassIcon, PlusIcon, ArrowPathIcon } from '@heroicons/react/24/outline';
 
 export default function StorageLocationPage() {
   const [locations, setLocations] = useState([]);
+  const [dropdownLocations, setDropdownLocations] = useState([]);
+  const [loadingDropdown, setLoadingDropdown] = useState(false);
   const [loading, setLoading] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [editLocationNo, setEditLocationNo] = useState('');
@@ -20,11 +22,31 @@ export default function StorageLocationPage() {
   const [searchId, setSearchId] = useState('');
   const [debouncedSearchId, setDebouncedSearchId] = useState('');
 
-  // Debounce search input
+  // Load dropdown storage locations on mount
+  useEffect(() => {
+    fetchDropdownLocations();
+  }, []);
+
+  const fetchDropdownLocations = async () => {
+    setLoadingDropdown(true);
+    try {
+      const response = await api.get('/storage-locations', {
+        params: { page: 1, limit: 100 }
+      });
+      const data = Array.isArray(response.data) ? response.data : (response.data?.data || []);
+      setDropdownLocations(data);
+    } catch (error) {
+      console.error('Error fetching storage location dropdown:', error);
+    } finally {
+      setLoadingDropdown(false);
+    }
+  };
+
+  // Debounce search input / dropdown change
   useEffect(() => {
     const handler = setTimeout(() => {
       setDebouncedSearchId(searchId);
-    }, 500);
+    }, 300);
     return () => clearTimeout(handler);
   }, [searchId]);
 
@@ -41,13 +63,11 @@ export default function StorageLocationPage() {
   const fetchLocations = async (currentPage, currentSearch, isAppend) => {
     setLoading(true);
     try {
-      const token = localStorage.getItem('accessToken');
-      const response = await axios.get(`${import.meta.env.VITE_API_URL}/storage-locations`, {
-        headers: { Authorization: `Bearer ${token}` },
+      const response = await api.get('/storage-locations', {
         params: { page: currentPage, limit: 20, searchId: currentSearch || '' }
       });
       
-      const newData = response.data;
+      const newData = Array.isArray(response.data) ? response.data : (response.data?.data || []);
       if (newData.length < 20) {
         setHasMore(false);
       } else {
@@ -80,16 +100,13 @@ export default function StorageLocationPage() {
       return;
     }
     try {
-      const token = localStorage.getItem('accessToken');
-      await axios.post(`${import.meta.env.VITE_API_URL}/storage-locations`, 
-        { locationno: newLocationNo },
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
+      await api.post('/storage-locations', { locationno: newLocationNo.trim() });
       toast.success('Added Successfully');
       setIsAdding(false);
       setNewLocationNo('');
       setPage(1);
       fetchLocations(1, debouncedSearchId, false);
+      fetchDropdownLocations();
     } catch (error) {
       console.error('Error adding location:', error);
       toast.error(error.response?.data?.message || 'Failed to add location');
@@ -102,16 +119,13 @@ export default function StorageLocationPage() {
       return;
     }
     try {
-      const token = localStorage.getItem('accessToken');
-      await axios.put(`${import.meta.env.VITE_API_URL}/storage-locations/${rackId}`, 
-        { locationno: editLocationNo },
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
+      await api.put(`/storage-locations/${rackId}`, { locationno: editLocationNo.trim() });
       toast.success('Updated Successfully');
       setEditingId(null);
       setEditLocationNo('');
       setPage(1);
       fetchLocations(1, debouncedSearchId, false);
+      fetchDropdownLocations();
     } catch (error) {
       console.error('Error updating location:', error);
       toast.error(error.response?.data?.message || 'Failed to update location');
@@ -121,13 +135,11 @@ export default function StorageLocationPage() {
   const handleDelete = async (rackId) => {
     if (!window.confirm('Are you sure, you want to delete?')) return;
     try {
-      const token = localStorage.getItem('accessToken');
-      await axios.delete(`${import.meta.env.VITE_API_URL}/storage-locations/${rackId}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      await api.delete(`/storage-locations/${rackId}`);
       toast.success('Deleted Successfully');
       setPage(1);
       fetchLocations(1, debouncedSearchId, false);
+      fetchDropdownLocations();
     } catch (error) {
       console.error('Error deleting location:', error);
       toast.error(error.response?.data?.message || 'Delete not allowed. References found.');
@@ -144,21 +156,33 @@ export default function StorageLocationPage() {
             <>
             <div className="max-w-4xl mx-auto space-y-6">
               
-              {/* Header section with title, search, and add button */}
+              {/* Header section with title, dropdown, and add button */}
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-4 rounded-xl shadow-sm border border-slate-200 gap-4">
                 <h1 className="text-2xl font-bold text-slate-800">Storage Location Information</h1>
                 
                 <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+                  
+                  {/* Storage Location Dropdown (shows only locationno) */}
                   <div className="relative w-full sm:w-64">
-                    <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
-                    <input
-                      type="text"
-                      placeholder="Search by Rack ID..."
+                    <select
                       value={searchId}
                       onChange={(e) => setSearchId(e.target.value)}
-                      className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
-                    />
+                      disabled={loadingDropdown}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-sm font-medium text-slate-800 cursor-pointer shadow-sm"
+                    >
+                      <option value="">Select Storage Location</option>
+                      {dropdownLocations.map((loc) => {
+                        const id = loc.RackID || loc.rackId || loc.id;
+                        const name = loc.locationno || loc.locationNo || loc.name;
+                        return (
+                          <option key={id} value={id}>
+                            {name}
+                          </option>
+                        );
+                      })}
+                    </select>
                   </div>
+
                   <button
                     onClick={() => { setIsAdding(true); setNewLocationNo(''); }}
                     className="w-full sm:w-auto px-4 py-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-medium text-sm rounded-lg shadow-sm transition-all flex items-center justify-center gap-1.5 whitespace-nowrap"

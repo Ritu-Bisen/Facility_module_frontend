@@ -50,11 +50,26 @@ export const authSlice = createSlice({
       state.user = data;
       state.accessToken = accessToken;
       state.refreshToken = refreshToken;
-      // Persist to localStorage
+      state.menus = [];
+
+      // Wipe any lingering keys from a previous login session
+      const keysToClear = [
+        'user', 'accessToken', 'refreshToken', 'roleName', 'roleId',
+        'facilityTypeId', 'facilitytypeid', 'facilityType', 'facilityTypeCode',
+        'facilityTypeName', 'facilityTypeID', 'hodId', 'hodid', 'districtId',
+        'districtid', 'menus', 'userMenuData', 'currentIssueId', 'currentIssueNo',
+        'currentIssueHeaderSaved', 'currentIssueForm'
+      ];
+      keysToClear.forEach(k => localStorage.removeItem(k));
+
+      // Persist new user to localStorage
       localStorage.setItem('user', JSON.stringify(data));
       localStorage.setItem('accessToken', accessToken);
       localStorage.setItem('refreshToken', refreshToken);
       localStorage.setItem('roleName', data?.roleName || '');
+      if (data?.roleId || data?.roleID) {
+        localStorage.setItem('roleId', String(data.roleId || data.roleID));
+      }
 
       const facTypeId = data?.facilityTypeId || data?.facilitytypeid || data?.facilityTypeID || data?.usrFacilitytypeID || '';
       if (facTypeId) {
@@ -76,32 +91,20 @@ export const authSlice = createSlice({
         localStorage.setItem('districtId', String(districtId));
         localStorage.setItem('districtid', String(districtId));
       }
-      // Clean up legacy/redundant keys if present
-      localStorage.removeItem('facilityTypeID');
-      localStorage.removeItem('facilityTypeCode');
-      localStorage.removeItem('facilityTypeName');
     },
     logout: (state) => {
       state.user = null;
       state.accessToken = null;
       state.refreshToken = null;
       state.menus = [];
-      localStorage.removeItem('user');
-      localStorage.removeItem('accessToken');
-      localStorage.removeItem('refreshToken');
-      localStorage.removeItem('roleName');
-      localStorage.removeItem('facilityTypeId');
-      localStorage.removeItem('facilitytypeid');
-      localStorage.removeItem('facilityType');
-      localStorage.removeItem('hodId');
-      localStorage.removeItem('hodid');
-      localStorage.removeItem('districtId');
-      localStorage.removeItem('districtid');
-      localStorage.removeItem('facilityTypeID');
-      localStorage.removeItem('facilityTypeCode');
-      localStorage.removeItem('facilityTypeName');
-      localStorage.removeItem('menus');
-      localStorage.removeItem('userMenuData');
+      const keysToClear = [
+        'user', 'accessToken', 'refreshToken', 'roleName', 'roleId',
+        'facilityTypeId', 'facilitytypeid', 'facilityType', 'facilityTypeCode',
+        'facilityTypeName', 'facilityTypeID', 'hodId', 'hodid', 'districtId',
+        'districtid', 'menus', 'userMenuData', 'currentIssueId', 'currentIssueNo',
+        'currentIssueHeaderSaved', 'currentIssueForm'
+      ];
+      keysToClear.forEach(k => localStorage.removeItem(k));
     },
   },
   extraReducers: (builder) => {

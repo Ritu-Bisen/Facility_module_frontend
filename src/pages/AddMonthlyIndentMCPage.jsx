@@ -15,8 +15,18 @@ function SearchDrop({ options, value, onChange, placeholder, labelKey, valueKey,
   const [open, setOpen] = useState(false);
   const boxRef = useRef();
 
-  const list = q.trim()
-    ? options.filter((o) => (o[labelKey] || '').toLowerCase().includes(q.toLowerCase()))
+  const trimmedQ = q.trim().toLowerCase();
+  const searchTerms = trimmedQ ? trimmedQ.split(/\s+/) : [];
+  const list = searchTerms.length > 0
+    ? options.filter((o) => {
+        if (!o[valueKey]) return false;
+        const rawText = `${o[labelKey] || ''} ${o.code || ''} ${o.name || ''} ${o.strength || ''} ${o[valueKey] || ''}`.toLowerCase();
+        const compactText = rawText.replace(/[-\s]/g, '');
+        return searchTerms.every(term => {
+          const compactTerm = term.replace(/[-\s]/g, '');
+          return rawText.includes(term) || (compactTerm && compactText.includes(compactTerm));
+        });
+      })
     : options;
 
   const selected = options.find((o) => String(o[valueKey]) === String(value));
@@ -674,11 +684,28 @@ export default function AddMonthlyIndentMCPage() {
                           options={[
                             { value: '', label: 'All Items' },
                             ...fmItems.map((item) => {
-                              const name = item.ITEMNAME || item.itemName || '';
-                              const code = item.ITEMCODE || item.itemCode || '';
+                              const dn = (item.displayname || item.DISPLAYNAME || '').trim().replace(/-+$/, '').trim();
+                              const code = (item.ITEMCODE || item.itemCode || item.itemcode || '').trim();
+                              const name = (item.ITEMNAME || item.itemName || item.itemname || '').trim();
+                              const strength = (item.STRENGTH1 || item.strength1 || item.strength || '').trim();
+                              let label = '';
+                              if (code && name) {
+                                label = `${code} - ${name}${strength ? ` (${strength})` : ''}`;
+                              } else if (name) {
+                                label = `${name}${strength ? ` (${strength})` : ''}`;
+                              } else if (code) {
+                                label = `${code}${strength ? ` (${strength})` : ''}`;
+                              } else if (dn) {
+                                label = dn;
+                              } else {
+                                label = String(item.ITEMID || item.itemId || item.itemid || '');
+                              }
                               return {
-                                value: String(item.ITEMID || item.itemId),
-                                label: `${code}-${name}`
+                                value: String(item.ITEMID || item.itemId || item.itemid),
+                                label,
+                                code,
+                                name,
+                                strength
                               };
                             })
                           ]}

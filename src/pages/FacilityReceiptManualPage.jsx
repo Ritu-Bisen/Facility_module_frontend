@@ -112,9 +112,20 @@ export default function FacilityReceiptManualPage() {
 
   const fetchLocations = async () => {
     try {
-      const res = await api.get('/opening-stock/locations');
-      if (res.data && res.data.success) {
-        setLocations(res.data.data || []);
+      let res = await api.get('/opening-stock/locations').catch(() => null);
+      if (res?.data?.success && Array.isArray(res.data.data) && res.data.data.length > 0) {
+        setLocations(res.data.data.map(l => ({
+          rackId: l.rackId || l.RackID || l.id,
+          locationNo: l.locationNo || l.locationno || l.name
+        })));
+      } else {
+        const fallbackRes = await api.get('/storage-locations', { params: { limit: 100 } });
+        const list = Array.isArray(fallbackRes.data) ? fallbackRes.data : (fallbackRes.data?.data || []);
+        const mapped = list.map(l => ({
+          rackId: l.rackId || l.RackID || l.id,
+          locationNo: l.locationNo || l.locationno || l.name
+        }));
+        setLocations(mapped);
       }
     } catch (err) {
       console.error('Error fetching locations:', err);

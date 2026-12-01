@@ -86,7 +86,10 @@ import ChcApprovalPage from '../pages/annual-indent/ChcApprovalPage';
 import ChcStatusReportPage from '../pages/annual-indent/ChcStatusReportPage';
 import DaoStatusReportPage from '../pages/annual-indent/DaoStatusReportPage';
 import CmhoStatusReportPage from '../pages/annual-indent/CmhoStatusReportPage';
+import CmhoApprovalPage from '../pages/annual-indent/CmhoApprovalPage';
 import BmoApprovedStatusPage from '../pages/annual-indent/BmoApprovedStatusPage';
+import ApprovedIndentReportPage from '../pages/annual-indent/ApprovedIndentReportPage';
+import ChcPreapprovalReportPage from '../pages/annual-indent/ChcPreapprovalReportPage';
 import DaoItemWiseAiPage from '../pages/annual-indent/DaoItemWiseAiPage';
 import CgmscReceiptDrugWisePage from '../pages/reports/CgmscReceiptDrugWisePage';
 import CgmscReceiptBatchWisePage from '../pages/reports/CgmscReceiptBatchWisePage';
@@ -717,6 +720,26 @@ export default function AppRoutes() {
           <ChcStatusReportPage />
         </ProtectedRoute>
       } />
+      <Route path="/annual-indent/chc-preapproval-report" element={
+        <ProtectedRoute>
+          <ChcPreapprovalReportPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/AnualIndent/CHCPreapprovalReport.aspx" element={
+        <ProtectedRoute>
+          <ChcPreapprovalReportPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/Facility/CHCPreapprovalReport.aspx" element={
+        <ProtectedRoute>
+          <ChcPreapprovalReportPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/CHCPreapprovalReport.aspx" element={
+        <ProtectedRoute>
+          <ChcPreapprovalReportPage />
+        </ProtectedRoute>
+      } />
       {/* DAO Annual Indent Routes */}
       <Route path="/annual-indent/dao-approval" element={
         <ProtectedRoute>
@@ -760,6 +783,48 @@ export default function AppRoutes() {
         </ProtectedRoute>
       } />
 
+      {/* CMHO Approval of Forwarded Indents Routes (CMHOApprovalMain.aspx & CMHOApproval.aspx) */}
+      <Route path="/annual-indent/cmho-approval" element={
+        <ProtectedRoute>
+          <CmhoApprovalPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/CMHOApprovalMain.aspx" element={
+        <ProtectedRoute>
+          <CmhoApprovalPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/AnualIndent/CMHOApprovalMain.aspx" element={
+        <ProtectedRoute>
+          <CmhoApprovalPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/Facility/CMHOApprovalMain.aspx" element={
+        <ProtectedRoute>
+          <CmhoApprovalPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/CMHOApproval.aspx" element={
+        <ProtectedRoute>
+          <CmhoApprovalPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/AnualIndent/CMHOApproval.aspx" element={
+        <ProtectedRoute>
+          <CmhoApprovalPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/Facility/CMHOApproval.aspx" element={
+        <ProtectedRoute>
+          <CmhoApprovalPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/SummaryCMHOApprovalReport.aspx" element={
+        <ProtectedRoute>
+          <CmhoApprovalPage />
+        </ProtectedRoute>
+      } />
+
       {/* CMHO BMO Approved Status Routes */}
       <Route path="/annual-indent/bmo-approved-status" element={
         <ProtectedRoute>
@@ -784,6 +849,28 @@ export default function AppRoutes() {
       <Route path="/AnualIndent/Reports/PaindindAprovalOfBMOSatus.aspx" element={
         <ProtectedRoute>
           <BmoApprovedStatusPage />
+        </ProtectedRoute>
+      } />
+
+      {/* Approved Indent Report Routes (FacilityAnnualIndentApprovalStatus.aspx) */}
+      <Route path="/annual-indent/approved-indent-report" element={
+        <ProtectedRoute>
+          <ApprovedIndentReportPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/FacilityAnnualIndentApprovalStatus.aspx" element={
+        <ProtectedRoute>
+          <ApprovedIndentReportPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/AnualIndent/FacilityAnnualIndentApprovalStatus.aspx" element={
+        <ProtectedRoute>
+          <ApprovedIndentReportPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/Facility/FacilityAnnualIndentApprovalStatus.aspx" element={
+        <ProtectedRoute>
+          <ApprovedIndentReportPage />
         </ProtectedRoute>
       } />
       <Route path="/annual-indent/dao-item-wise-ai" element={

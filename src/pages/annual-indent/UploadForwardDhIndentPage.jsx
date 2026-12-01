@@ -412,7 +412,7 @@ export default function UploadForwardDhIndentPage() {
                                     {row.nocNumber || row.indentNo}
                                   </Link>
                                 ) : (
-                                  <span className="font-bold text-slate-800 dark:text-slate-200 select-none">
+                                  <span className="font-bold text-slate-800 dark:text-slate-200 select-text">
                                     {row.nocNumber || row.indentNo}
                                   </span>
                                 )}
@@ -430,7 +430,7 @@ export default function UploadForwardDhIndentPage() {
                                     <span>{row.status}</span>
                                   </Link>
                                 ) : (
-                                  <span className="text-emerald-600 dark:text-emerald-400 font-bold select-none cursor-default">
+                                  <span className="text-emerald-600 dark:text-emerald-400 font-bold select-text cursor-default">
                                     {row.status}
                                   </span>
                                 )}
