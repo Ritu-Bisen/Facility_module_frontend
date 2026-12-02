@@ -12,6 +12,7 @@ const ReceiptPage = () => {
 
   const [activeTab, setActiveTab] = useState(0);
   const [headerData, setHeaderData] = useState(null);
+  const [headerError, setHeaderError] = useState(null);
   const [receiptNo, setReceiptNo] = useState('');
   const [receiptDate, setReceiptDate] = useState('');
   
@@ -45,13 +46,16 @@ const ReceiptPage = () => {
 
   const fetchHeader = async () => {
     try {
+      setHeaderError(null);
       const data = await api.getReceiptHeaderData(mode, id);
       setHeaderData(data);
       if (data?.receiptNo) setReceiptNo(data.receiptNo);
       if (data?.receiptDate) setReceiptDate(data.receiptDate);
     } catch (err) {
       console.error(err);
-      alert('Failed to load header data');
+      const msg = err.response?.data?.error || 'Failed to load header data';
+      setHeaderError(msg);
+      alert(msg);
     }
   };
 
@@ -195,7 +199,17 @@ const ReceiptPage = () => {
         <Sidebar />
         <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
           <main className="flex-1 overflow-x-hidden overflow-y-auto bg-gray-50 relative">
-            {!headerData ? (
+            {headerError ? (
+              <div className="p-8 flex flex-col justify-center items-center h-full text-gray-600 gap-4">
+                <p className="text-red-600 font-medium">{headerError}</p>
+                <button
+                  onClick={() => navigate('/local-purchase/receipts-from-supplier')}
+                  className="px-4 py-2 bg-indigo-600 text-white text-sm rounded hover:bg-indigo-700 transition"
+                >
+                  Back to Receipts
+                </button>
+              </div>
+            ) : !headerData ? (
               <div className="p-8 flex justify-center items-center h-full text-gray-500">
                 <div className="animate-pulse flex flex-col items-center">
                   <div className="h-8 w-8 bg-indigo-200 rounded-full mb-4"></div>
@@ -262,7 +276,11 @@ const ReceiptPage = () => {
                   </div>
                   <div>
                     <label className="block text-gray-500 text-xs mb-1">Source / Scheme</label>
-                    <div className="font-medium text-gray-800">{headerData.sourceName} / {headerData.schemeName}</div>
+                    <div className="font-medium text-gray-800">
+                      {headerData.sourceName || headerData.schemeName
+                        ? `${headerData.sourceName || '—'} / ${headerData.schemeName || '—'}`
+                        : '—'}
+                    </div>
                   </div>
                   <div>
                     <label className="block text-gray-500 text-xs mb-1">Receipt No</label>

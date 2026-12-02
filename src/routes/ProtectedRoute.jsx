@@ -202,7 +202,8 @@ export default function ProtectedRoute({ children }) {
     path.startsWith('/store') ||
     path.startsWith('/breakage-voucher') ||
     path.startsWith('/noc-approval') ||
-    path.startsWith('/annual-indent-distribution')
+    path.startsWith('/annual-indent-distribution') ||
+    path.startsWith('/analytical-dashboard')
   ) {
     return children;
   }

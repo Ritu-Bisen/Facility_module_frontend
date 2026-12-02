@@ -57,10 +57,14 @@ export const authSlice = createSlice({
         'user', 'accessToken', 'refreshToken', 'roleName', 'roleId',
         'facilityTypeId', 'facilitytypeid', 'facilityType', 'facilityTypeCode',
         'facilityTypeName', 'facilityTypeID', 'hodId', 'hodid', 'districtId',
-        'districtid', 'menus', 'userMenuData', 'currentIssueId', 'currentIssueNo',
+        'districtid', 'whid', 'warehouseId', 'warehouseid', 'facilityId', 'facilityid',
+        'menus', 'userMenuData', 'currentIssueId', 'currentIssueNo',
         'currentIssueHeaderSaved', 'currentIssueForm'
       ];
-      keysToClear.forEach(k => localStorage.removeItem(k));
+      keysToClear.forEach(k => {
+        localStorage.removeItem(k);
+        try { sessionStorage.removeItem(k); } catch (e) {}
+      });
 
       // Persist new user to localStorage
       localStorage.setItem('user', JSON.stringify(data));
@@ -101,10 +105,14 @@ export const authSlice = createSlice({
         'user', 'accessToken', 'refreshToken', 'roleName', 'roleId',
         'facilityTypeId', 'facilitytypeid', 'facilityType', 'facilityTypeCode',
         'facilityTypeName', 'facilityTypeID', 'hodId', 'hodid', 'districtId',
-        'districtid', 'menus', 'userMenuData', 'currentIssueId', 'currentIssueNo',
+        'districtid', 'whid', 'warehouseId', 'warehouseid', 'facilityId', 'facilityid',
+        'menus', 'userMenuData', 'currentIssueId', 'currentIssueNo',
         'currentIssueHeaderSaved', 'currentIssueForm'
       ];
-      keysToClear.forEach(k => localStorage.removeItem(k));
+      keysToClear.forEach(k => {
+        localStorage.removeItem(k);
+        try { sessionStorage.removeItem(k); } catch (e) {}
+      });
     },
   },
   extraReducers: (builder) => {

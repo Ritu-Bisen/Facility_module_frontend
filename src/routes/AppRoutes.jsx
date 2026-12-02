@@ -33,6 +33,8 @@ import BreakageVoucherItems from '../pages/BreakageVoucherItems';
 import PrintBreakageVoucherPage from '../pages/PrintBreakageVoucherPage';
 import StockDashboard from '../pages/StockDashboard';
 import AamFacilityPerformanceMonitoringPage from '../pages/AamFacilityPerformanceMonitoringPage';
+import AnalyticalDashboardPage from '../pages/AnalyticalDashboardPage';
+import { ANALYTICAL_DASHBOARDS } from '../config/analyticalDashboards';
 import FacilityWardsPage from '../pages/FacilityWardsPage';
 import FacilityInformationPage from '../pages/FacilityInformationPage';
 import StorageLocationPage from '../pages/StorageLocationPage';
@@ -180,6 +182,17 @@ export default function AppRoutes() {
           <AamFacilityPerformanceMonitoringPage />
         </ProtectedRoute>
       } />
+      {ANALYTICAL_DASHBOARDS.map((dash) => (
+        <Route
+          key={dash.key}
+          path={dash.path}
+          element={
+            <ProtectedRoute>
+              <AnalyticalDashboardPage key={dash.key} dashboardKey={dash.key} />
+            </ProtectedRoute>
+          }
+        />
+      ))}
       <Route path="/store/facility-stock-item-wise" element={
         <ProtectedRoute>
           <FacilityStockItemWisePage />

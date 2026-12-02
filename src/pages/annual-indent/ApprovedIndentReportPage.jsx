@@ -4,7 +4,9 @@ import Sidebar from '../../components/layout/Sidebar';
 import Footer from '../../components/layout/Footer';
 import axios from '../../api/axios';
 import { useAuth } from '../../hooks/useAuth';
+import { useSelector } from 'react-redux';
 import { getCurrentAndFutureFinYears } from '../../utils/indentYearHelper';
+import { isPhcOrDhFacility } from '../../utils/facilityRoleHelper';
 import {
   ArrowPathIcon,
   ArrowDownTrayIcon,
@@ -54,6 +56,7 @@ function downloadAsExcel(headers, rows, filename) {
 
 export default function ApprovedIndentReportPage() {
   const { user } = useAuth();
+  const facilityType = useSelector((state) => state.menu?.facilityType);
 
   const [finYears, setFinYears] = useState([]);
   const [selectedFinYear, setSelectedFinYear] = useState('548');
@@ -68,6 +71,10 @@ export default function ApprovedIndentReportPage() {
   const userFacilityId = useMemo(() => {
     return user?.facilityId || (localStorage.getItem('user') ? JSON.parse(localStorage.getItem('user'))?.facilityId : null) || localStorage.getItem('facilityId');
   }, [user]);
+
+  const isSelfFacilityOnly = useMemo(() => {
+    return isPhcOrDhFacility(user, facilityType);
+  }, [user, facilityType]);
 
   // Load Financial Years and Facilities on Mount
   useEffect(() => {
@@ -111,17 +118,27 @@ export default function ApprovedIndentReportPage() {
         }
 
         if (facRes.data?.success && Array.isArray(facRes.data.data)) {
-          setFacilities(facRes.data.data);
+          let facList = facRes.data.data;
+          if (isSelfFacilityOnly && userFacilityId) {
+            const selfOnly = facList.filter(f => String(f.facilityId) === String(userFacilityId));
+            facList = selfOnly.length > 0
+              ? selfOnly
+              : [{ facilityId: userFacilityId, facilityName: user?.facilityName || 'My Facility' }];
+          }
+          setFacilities(facList);
           // Default to user's facility if present, else first facility
-          const hasUserFac = facRes.data.data.find(f => String(f.facilityId) === String(userFacilityId));
+          const hasUserFac = facList.find(f => String(f.facilityId) === String(userFacilityId));
           if (hasUserFac) {
             setSelectedFacility(String(userFacilityId));
-          } else if (facRes.data.data.length > 0) {
-            setSelectedFacility(String(facRes.data.data[0].facilityId));
+          } else if (facList.length > 0) {
+            setSelectedFacility(String(facList[0].facilityId));
           } else if (userFacilityId) {
             setSelectedFacility(String(userFacilityId));
           }
         } else if (userFacilityId) {
+          if (isSelfFacilityOnly) {
+            setFacilities([{ facilityId: userFacilityId, facilityName: user?.facilityName || 'My Facility' }]);
+          }
           setSelectedFacility(String(userFacilityId));
         }
       } catch (err) {
@@ -133,7 +150,7 @@ export default function ApprovedIndentReportPage() {
     }
 
     loadDropdowns();
-  }, [userFacilityId]);
+  }, [userFacilityId, isSelfFacilityOnly, user?.facilityName]);
 
   // Fetch report data when selectedFinYear or selectedFacility changes
   useEffect(() => {

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import Select from 'react-select';
 import { useLocation } from 'react-router-dom';
 import Header from '../../components/layout/Header';
 import Sidebar from '../../components/layout/Sidebar';
@@ -79,12 +80,13 @@ export default function CmhoApprovalPage() {
   // Approval Details State (CMHOApproval.aspx)
   const [drugs, setDrugs] = useState([]);
   const [selectedDrug, setSelectedDrug] = useState('0');
+  const [drugSearchInput, setDrugSearchInput] = useState('');
   const [loadingDrugs, setLoadingDrugs] = useState(false);
-  const [itemApprovalData, setItemApprovalData] = useState(null);
+  const [approvalRows, setApprovalRows] = useState([]);
   const [loadingItemData, setLoadingItemData] = useState(false);
-  const [approvedQtyInput, setApprovedQtyInput] = useState('');
-  const [remarksInput, setRemarksInput] = useState('');
-  const [savingItem, setSavingItem] = useState(false);
+  const [selectedRowIds, setSelectedRowIds] = useState(() => new Set());
+  const [savingRowId, setSavingRowId] = useState(null);
+  const [savingBulk, setSavingBulk] = useState(false);
   const [dispatchNo, setDispatchNo] = useState('');
   const [dispatchDate, setDispatchDate] = useState('');
   const [isFrozen, setIsFrozen] = useState(false);
@@ -174,6 +176,7 @@ export default function CmhoApprovalPage() {
         const list = res.data.data;
         setDrugs(list);
         setSelectedDrug(prev => {
+          if (String(prev) === 'ALL') return 'ALL';
           const existing = list.find(d => String(d.itemId) === String(prev));
           if (existing) return String(existing.itemId);
           const ranitidine = list.find(d =>
@@ -185,18 +188,60 @@ export default function CmhoApprovalPage() {
       } else {
         setDrugs([]);
         setSelectedDrug('0');
-        setItemApprovalData({ categoryData: { ...EMPTY_CATEGORY_DATA } });
-        setApprovedQtyInput('0');
-        setRemarksInput('');
+        setApprovalRows([]);
+        setSelectedRowIds(new Set());
       }
     } catch (err) {
       console.error('Error fetching drugs:', err);
       setDrugs([]);
       setSelectedDrug('0');
+      setApprovalRows([]);
+      setSelectedRowIds(new Set());
     } finally {
       setLoadingDrugs(false);
     }
   }, [districtId, facilityId, selectedFinYear]);
+
+  const allDrugOptions = useMemo(() => {
+    const mapped = drugs.map(d => ({
+      value: String(d.itemId),
+      label: `${d.itemCode}-${d.itemName}`,
+      itemCode: String(d.itemCode || ''),
+      itemName: String(d.itemName || '')
+    }));
+    mapped.sort((a, b) => a.label.localeCompare(b.label));
+    return [{ value: 'ALL', label: 'All', itemCode: '', itemName: 'All' }, ...mapped];
+  }, [drugs]);
+
+  const filteredSortedDrugOptions = useMemo(() => {
+    const q = drugSearchInput.trim().toLowerCase();
+    if (!q) return allDrugOptions;
+
+    const allOpt = allDrugOptions[0];
+    const rest = allDrugOptions.slice(1).filter(opt => opt.label.toLowerCase().includes(q));
+
+    rest.sort((a, b) => {
+      const aCodeStarts = a.itemCode.toLowerCase().startsWith(q) ? 0 : 1;
+      const bCodeStarts = b.itemCode.toLowerCase().startsWith(q) ? 0 : 1;
+      if (aCodeStarts !== bCodeStarts) return aCodeStarts - bCodeStarts;
+
+      const aNameStarts = a.itemName.toLowerCase().startsWith(q) ? 0 : 1;
+      const bNameStarts = b.itemName.toLowerCase().startsWith(q) ? 0 : 1;
+      if (aNameStarts !== bNameStarts) return aNameStarts - bNameStarts;
+
+      const aLabelStarts = a.label.toLowerCase().startsWith(q) ? 0 : 1;
+      const bLabelStarts = b.label.toLowerCase().startsWith(q) ? 0 : 1;
+      if (aLabelStarts !== bLabelStarts) return aLabelStarts - bLabelStarts;
+
+      return a.label.localeCompare(b.label);
+    });
+
+    return 'all'.includes(q) ? [allOpt, ...rest] : rest;
+  }, [allDrugOptions, drugSearchInput]);
+
+  const currentDrugOption = useMemo(() => {
+    return allDrugOptions.find(opt => opt.value === String(selectedDrug)) || null;
+  }, [allDrugOptions, selectedDrug]);
 
   // Fetch Dispatch Details (BindDispatch)
   const fetchDispatchDetails = useCallback(async (fyId = selectedFinYear) => {
@@ -272,43 +317,83 @@ export default function CmhoApprovalPage() {
     setViewMode('summaryReport');
   };
 
-  // Fetch Item Breakdown Data when Drug is chosen (PopulateData)
-  const fetchItemApprovalData = useCallback(async (itemId, fyId = selectedFinYear) => {
-    if (!itemId || itemId === '0' || !fyId) return;
+  const buildApprovalRow = useCallback((itemId, itemCode, itemName, categoryData) => {
+    const cat = categoryData || { ...EMPTY_CATEGORY_DATA };
+    const totalSum =
+      (Number(cat.bmoApr) || 0) +
+      (Number(cat.uphcApr) || 0) +
+      (Number(cat.dhsApr) || 0) +
+      (Number(cat.cmhoApr) || 0) +
+      (Number(cat.chApr) || 0) +
+      (Number(cat.uhwcApr) || 0);
+
+    return {
+      itemId: String(itemId),
+      itemCode: itemCode || '',
+      itemName: itemName || '',
+      categoryData: cat,
+      approvedQtyInput: Number(cat.cmhoApprovedQty) > 0 ? String(cat.cmhoApprovedQty) : String(totalSum),
+      remarksInput: cat.remarks ?? ''
+    };
+  }, []);
+
+  // Fetch Item Breakdown Data when Drug or 'ALL' is chosen (PopulateData)
+  const fetchApprovalRows = useCallback(async (drugSelection, fyId = selectedFinYear) => {
+    if (!drugSelection || drugSelection === '0' || !fyId) return;
     setLoadingItemData(true);
     try {
-      const res = await axios.get('/cmho-annual-indent/item-approval-data', {
-        params: { districtId, facilityId, finYearId: fyId, itemId }
-      });
-      if (res.data?.success && res.data.data?.categoryData) {
-        setItemApprovalData(res.data.data);
-        const cat = res.data.data.categoryData;
-        const totalSum = (Number(cat.bmoApr) || 0) + (Number(cat.uphcApr) || 0) +
-                         (Number(cat.dhsApr) || 0) + (Number(cat.cmhoApr) || 0) +
-                         (Number(cat.chApr) || 0) + (Number(cat.uhwcApr) || 0);
-
-        setApprovedQtyInput(Number(cat.cmhoApprovedQty) > 0 ? String(cat.cmhoApprovedQty) : String(totalSum));
-        setRemarksInput(cat.remarks ?? '');
+      if (drugSelection === 'ALL') {
+        const res = await axios.get('/cmho-annual-indent/all-items-approval-data', {
+          params: { districtId, facilityId, finYearId: fyId }
+        });
+        if (res.data?.success && Array.isArray(res.data.data)) {
+          const rows = res.data.data.map(r =>
+            buildApprovalRow(r.itemId, r.itemCode, r.itemName, r.categoryData)
+          );
+          setApprovalRows(rows);
+        } else {
+          setApprovalRows([]);
+        }
       } else {
-        setItemApprovalData({ categoryData: { ...EMPTY_CATEGORY_DATA } });
-        setApprovedQtyInput('0');
-        setRemarksInput('');
+        const res = await axios.get('/cmho-annual-indent/item-approval-data', {
+          params: { districtId, facilityId, finYearId: fyId, itemId: drugSelection }
+        });
+        const drugMeta = drugs.find(d => String(d.itemId) === String(drugSelection));
+        if (res.data?.success && res.data.data?.categoryData) {
+          setApprovalRows([
+            buildApprovalRow(
+              drugSelection,
+              drugMeta?.itemCode || '',
+              drugMeta?.itemName || '',
+              res.data.data.categoryData
+            )
+          ]);
+        } else {
+          setApprovalRows([
+            buildApprovalRow(
+              drugSelection,
+              drugMeta?.itemCode || '',
+              drugMeta?.itemName || '',
+              { ...EMPTY_CATEGORY_DATA }
+            )
+          ]);
+        }
       }
+      setSelectedRowIds(new Set());
     } catch (err) {
       console.error('Error fetching item approval data:', err);
-      setItemApprovalData({ categoryData: { ...EMPTY_CATEGORY_DATA } });
-      setApprovedQtyInput('0');
-      setRemarksInput('');
+      setApprovalRows([]);
+      setSelectedRowIds(new Set());
     } finally {
       setLoadingItemData(false);
     }
-  }, [districtId, facilityId, selectedFinYear]);
+  }, [districtId, facilityId, selectedFinYear, drugs, buildApprovalRow]);
 
   useEffect(() => {
     if (viewMode === 'approvalDetails' && selectedDrug && selectedDrug !== '0' && selectedFinYear) {
-      fetchItemApprovalData(selectedDrug, selectedFinYear);
+      fetchApprovalRows(selectedDrug, selectedFinYear);
     }
-  }, [selectedDrug, viewMode, selectedFinYear, fetchItemApprovalData]);
+  }, [selectedDrug, viewMode, selectedFinYear, fetchApprovalRows]);
 
   // Save Dispatch
   const handleSaveDispatch = async () => {
@@ -337,45 +422,125 @@ export default function CmhoApprovalPage() {
     }
   };
 
-  // Approve Drug Item (imgBtnAdd_Click)
-  const handleApproveItem = async () => {
-    if (!selectedDrug || selectedDrug === '0') {
+  const updateRowField = (itemId, field, value) => {
+    setApprovalRows(prev =>
+      prev.map(r => (r.itemId === String(itemId) ? { ...r, [field]: value } : r))
+    );
+  };
+
+  const toggleRowSelection = (itemId) => {
+    const idStr = String(itemId);
+    setSelectedRowIds(prev => {
+      const next = new Set(prev);
+      if (next.has(idStr)) {
+        next.delete(idStr);
+      } else {
+        next.add(idStr);
+      }
+      return next;
+    });
+  };
+
+  const allRowsChecked = useMemo(() => {
+    return approvalRows.length > 0 && approvalRows.every(r => selectedRowIds.has(r.itemId));
+  }, [approvalRows, selectedRowIds]);
+
+  const toggleSelectAllRows = () => {
+    if (allRowsChecked) {
+      setSelectedRowIds(new Set());
+    } else {
+      setSelectedRowIds(new Set(approvalRows.map(r => r.itemId)));
+    }
+  };
+
+  // Approve Single Drug Row (imgBtnAdd_Click)
+  const handleApproveSingleRow = async (row) => {
+    if (!row?.itemId || row.itemId === '0') {
       Swal.fire('Warning', 'Please select a drug first', 'warning');
       return;
     }
-    const qty = Number(approvedQtyInput);
-    if (isNaN(qty) || qty < 0) {
+    const qty = Number(row.approvedQtyInput);
+    if (row.approvedQtyInput === '' || isNaN(qty) || qty < 0) {
       Swal.fire('Invalid Qty', 'Please enter a valid CMHO Approved Quantity', 'warning');
       return;
     }
 
-    setSavingItem(true);
+    setSavingRowId(row.itemId);
     setStatusMsg({ text: '', isError: false });
     try {
       const res = await axios.post('/cmho-annual-indent/approve-item', {
         districtId,
         facilityId,
         finYearId: selectedFinYear,
-        itemId: selectedDrug,
+        itemId: row.itemId,
         approveQty: qty,
-        remarks: remarksInput.trim()
+        remarks: String(row.remarksInput || '').trim()
       });
       if (res.data?.success) {
-        setStatusMsg({ text: 'Approved successfully', isError: false });
+        setStatusMsg({ text: `Approved successfully (${row.itemCode})`, isError: false });
         Swal.fire({
           icon: 'success',
           title: 'Approved successfully',
-          timer: 1800,
+          timer: 1500,
           showConfirmButton: false
         });
-        fetchItemApprovalData(selectedDrug, selectedFinYear);
+        fetchApprovalRows(selectedDrug, selectedFinYear);
       }
     } catch (err) {
       const msg = err.response?.data?.message || 'Failed to approve item';
       setStatusMsg({ text: msg, isError: true });
       Swal.fire('Error', msg, 'error');
     } finally {
-      setSavingItem(false);
+      setSavingRowId(null);
+    }
+  };
+
+  // Bulk Save Checked Rows
+  const handleBulkSaveSelected = async () => {
+    const checkedRows = approvalRows.filter(r => selectedRowIds.has(r.itemId));
+    if (checkedRows.length === 0) {
+      Swal.fire('No Rows Selected', 'Please check at least one row to save.', 'warning');
+      return;
+    }
+
+    for (const r of checkedRows) {
+      const qty = Number(r.approvedQtyInput);
+      if (r.approvedQtyInput === '' || isNaN(qty) || qty < 0) {
+        Swal.fire('Invalid Qty', `Please enter a valid CMHO Approved Quantity for item ${r.itemCode || r.itemId}.`, 'warning');
+        return;
+      }
+    }
+
+    setSavingBulk(true);
+    setStatusMsg({ text: '', isError: false });
+    try {
+      const res = await axios.post('/cmho-annual-indent/approve-items-bulk', {
+        districtId,
+        facilityId,
+        finYearId: selectedFinYear,
+        items: checkedRows.map(r => ({
+          itemId: r.itemId,
+          approveQty: Number(r.approvedQtyInput),
+          remarks: String(r.remarksInput || '').trim()
+        }))
+      });
+      if (res.data?.success) {
+        const count = res.data.result?.savedCount ?? checkedRows.length;
+        setStatusMsg({ text: `${count} item(s) approved successfully`, isError: false });
+        Swal.fire({
+          icon: 'success',
+          title: `${count} item(s) approved successfully`,
+          timer: 1800,
+          showConfirmButton: false
+        });
+        fetchApprovalRows(selectedDrug, selectedFinYear);
+      }
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Failed to save selected items';
+      setStatusMsg({ text: msg, isError: true });
+      Swal.fire('Error', msg, 'error');
+    } finally {
+      setSavingBulk(false);
     }
   };
 
@@ -386,8 +551,8 @@ export default function CmhoApprovalPage() {
       text: 'Do you want to Freeze and Finalize the CMHO Approval for all facilities in this district?',
       icon: 'question',
       showCancelButton: true,
-      confirmButtonColor: '#003300',
-      cancelButtonColor: '#d33',
+      confirmButtonColor: '#2563eb',
+      cancelButtonColor: '#64748b',
       confirmButtonText: 'Yes, Freeze Now'
     });
 
@@ -416,135 +581,124 @@ export default function CmhoApprovalPage() {
   };
 
   return (
-    <div className="flex flex-col h-screen bg-white">
+    <div className="flex flex-col h-screen bg-slate-50 font-sans">
       <Header />
       <div className="flex flex-1 overflow-hidden">
         <Sidebar />
-        <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-white">
-          <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+        <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-slate-50">
+          <main className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3">
             
             {/* ═════════════════════════════════════════════════════════════════ */}
-            {/* VIEW 1: MAIN PAGE (EXACT MATCH OF SCREENSHOT)                     */}
+            {/* VIEW 1: MAIN PAGE                                                 */}
             {/* ═════════════════════════════════════════════════════════════════ */}
             {viewMode === 'main' && (
-              <div className="w-full space-y-5">
+              <div className="w-full space-y-3">
                 
-                {/* 1. Light Green Banner: "CMHO Approval" */}
-                <div 
-                  className="w-full text-center py-2 px-4"
-                  style={{ backgroundColor: '#c2eab7', border: '1px solid #7cb971' }}
-                >
-                  <span className="text-sm sm:text-base font-bold text-black tracking-normal">
+                {/* 1. Compact Navy-Blue Heading Banner with Financial Year */}
+                <div className="w-full py-2.5 px-4 rounded-xl shadow-sm bg-gradient-to-r from-[#0f172a] via-[#172554] to-[#1e3a8a] text-white flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm sm:text-base font-bold tracking-wide">
                     CMHO Approval
                   </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-medium text-blue-100">
+                      Financial Year:
+                    </span>
+                    <select
+                      value={selectedFinYear}
+                      onChange={(e) => setSelectedFinYear(e.target.value)}
+                      disabled={dropdownLoading}
+                      className="px-2.5 py-1 text-xs bg-white/10 border border-white/25 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400 text-white font-semibold cursor-pointer"
+                      style={{ minWidth: '120px' }}
+                    >
+                      {dropdownLoading && <option value="" className="text-slate-900 bg-white">Loading...</option>}
+                      {finYears.map((fy) => (
+                        <option key={fy.accYrSetId} value={fy.accYrSetId} className="text-slate-900 bg-white">
+                          {fy.accYear}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
-                {/* 2. Financial Year Dropdown Centered */}
-                <div className="flex justify-center items-center gap-1.5 py-1">
-                  <span className="text-xs sm:text-sm text-black">
-                    Financial Year:
-                  </span>
-                  <select
-                    value={selectedFinYear}
-                    onChange={(e) => setSelectedFinYear(e.target.value)}
-                    disabled={dropdownLoading}
-                    className="px-2 py-0.5 text-xs sm:text-sm bg-white border border-slate-500 rounded-none focus:outline-none text-black cursor-pointer"
-                    style={{ minWidth: '120px' }}
-                  >
-                    {dropdownLoading && <option value="">Loading...</option>}
-                    {finYears.map((fy) => (
-                      <option key={fy.accYrSetId} value={fy.accYrSetId}>
-                        {fy.accYear}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {/* 2. Main Data Table Card */}
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
 
-                {/* 3. Main Data Table matching screenshot */}
-                <div className="w-full overflow-x-auto pt-1">
-                  <table 
-                    className="w-full text-xs text-center border-collapse"
-                    style={{ border: '1px solid #000000', borderCollapse: 'collapse' }}
-                  >
-                    {/* Dark Green Table Header */}
-                    <thead>
-                      <tr 
-                        className="text-white font-bold"
-                        style={{ backgroundColor: '#003300' }}
-                      >
-                        <th className="py-2 px-2" style={{ border: '1px solid #000000', width: '60px' }}>Sl. No.</th>
-                        <th className="py-2 px-4" style={{ border: '1px solid #000000' }}>Indent No.</th>
-                        <th className="py-2 px-4" style={{ border: '1px solid #000000' }}>Dispatch No</th>
-                        <th className="py-2 px-4" style={{ border: '1px solid #000000' }}>Dispatch Date</th>
-                        <th className="py-2 px-4" style={{ border: '1px solid #000000' }}>Status</th>
-                        <th className="py-2 px-4" style={{ border: '1px solid #000000' }}>Download Anual Indent</th>
-                      </tr>
-                    </thead>
+                  {/* 3. Main Data Table */}
+                  <div className="w-full overflow-x-auto">
+                    <table className="w-full text-xs text-center border-collapse">
+                      <thead>
+                        <tr className="bg-[#0f172a] text-white font-semibold">
+                          <th className="py-2.5 px-3 border-b border-slate-700" style={{ width: '70px' }}>Sl. No.</th>
+                          <th className="py-2.5 px-4 border-b border-slate-700">Indent No.</th>
+                          <th className="py-2.5 px-4 border-b border-slate-700">Dispatch No</th>
+                          <th className="py-2.5 px-4 border-b border-slate-700">Dispatch Date</th>
+                          <th className="py-2.5 px-4 border-b border-slate-700">Status</th>
+                          <th className="py-2.5 px-4 border-b border-slate-700">Download Annual Indent</th>
+                        </tr>
+                      </thead>
 
-                    <tbody className="bg-white">
-                      {loadingOverview ? (
-                        <tr>
-                          <td colSpan={6} className="py-8 text-slate-500" style={{ border: '1px solid #000000' }}>
-                            <ArrowPathIcon className="w-5 h-5 animate-spin mx-auto text-emerald-700 mb-1" />
-                            Loading...
-                          </td>
-                        </tr>
-                      ) : overviewList.length === 0 ? (
-                        <tr>
-                          <td colSpan={6} className="py-6 text-slate-500" style={{ border: '1px solid #000000' }}>
-                            No Item found
-                          </td>
-                        </tr>
-                      ) : (
-                        overviewList.map((row, idx) => (
-                          <tr key={idx} className="hover:bg-slate-50 text-black">
-                            <td className="py-1.5 px-2" style={{ border: '1px solid #000000' }}>
-                              {idx + 1}
-                            </td>
-                            <td className="py-1.5 px-4 whitespace-nowrap" style={{ border: '1px solid #000000' }}>
-                              {row.nocNumber || row.indentNo || '-'}
-                            </td>
-                            <td className="py-1.5 px-4 whitespace-nowrap" style={{ border: '1px solid #000000' }}>
-                              {row.dispatchNo || '-'}
-                            </td>
-                            <td className="py-1.5 px-4 whitespace-nowrap" style={{ border: '1px solid #000000' }}>
-                              {row.dispatchDate || '-'}
-                            </td>
-                            <td className="py-1.5 px-4 whitespace-nowrap" style={{ border: '1px solid #000000' }}>
-                              {row.status === 'Completed' || row.status === 'C' ? (
-                                <button
-                                  onClick={() => openApprovalDetails(row.accYrSetId)}
-                                  className="font-normal underline cursor-pointer"
-                                  style={{ color: '#008000' }}
-                                  title="Click to view approved indents"
-                                >
-                                  Completed
-                                </button>
-                              ) : (
-                                <button
-                                  onClick={() => openApprovalDetails(row.accYrSetId)}
-                                  className="font-normal underline cursor-pointer"
-                                  style={{ color: '#cc0000' }}
-                                  title="Click to review and approve forwarded indents"
-                                >
-                                  Incomplete
-                                </button>
-                              )}
-                            </td>
-                            <td className="py-1.5 px-4 whitespace-nowrap" style={{ border: '1px solid #000000' }}>
-                              <button
-                                onClick={() => openSummaryReport(row.accYrSetId)}
-                                className="font-normal underline cursor-pointer"
-                                style={{ color: '#0000ee' }}
-                              >
-                                Download
-                              </button>
+                      <tbody className="divide-y divide-slate-200 bg-white">
+                        {loadingOverview ? (
+                          <tr>
+                            <td colSpan={6} className="py-10 text-slate-500">
+                              <ArrowPathIcon className="w-5 h-5 animate-spin mx-auto text-blue-600 mb-1.5" />
+                              Loading...
                             </td>
                           </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
+                        ) : overviewList.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="py-8 text-slate-500">
+                              No Item found
+                            </td>
+                          </tr>
+                        ) : (
+                          overviewList.map((row, idx) => (
+                            <tr key={idx} className="hover:bg-blue-50/50 text-slate-800 transition-colors">
+                              <td className="py-2.5 px-3 font-medium text-slate-600">
+                                {idx + 1}
+                              </td>
+                              <td className="py-2.5 px-4 whitespace-nowrap font-medium">
+                                {row.nocNumber || row.indentNo || '-'}
+                              </td>
+                              <td className="py-2.5 px-4 whitespace-nowrap">
+                                {row.dispatchNo || '-'}
+                              </td>
+                              <td className="py-2.5 px-4 whitespace-nowrap">
+                                {row.dispatchDate || '-'}
+                              </td>
+                              <td className="py-2.5 px-4 whitespace-nowrap">
+                                {row.status === 'Completed' || row.status === 'C' ? (
+                                  <button
+                                    onClick={() => openApprovalDetails(row.accYrSetId)}
+                                    className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition cursor-pointer"
+                                    title="Click to view approved indents"
+                                  >
+                                    Completed
+                                  </button>
+                                ) : (
+                                  <button
+                                    onClick={() => openApprovalDetails(row.accYrSetId)}
+                                    className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition cursor-pointer"
+                                    title="Click to review and approve forwarded indents"
+                                  >
+                                    Incomplete
+                                  </button>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-4 whitespace-nowrap">
+                                <button
+                                  onClick={() => openSummaryReport(row.accYrSetId)}
+                                  className="font-semibold text-blue-600 hover:text-blue-800 underline cursor-pointer"
+                                >
+                                  Download
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
 
               </div>
@@ -555,270 +709,361 @@ export default function CmhoApprovalPage() {
             {/* ═════════════════════════════════════════════════════════════════ */}
             {viewMode === 'approvalDetails' && (
               <div className="w-full space-y-3">
-                
-                {/* Back to main link */}
-                <div className="flex items-center justify-between pb-1">
-                  <button
-                    onClick={() => setViewMode('main')}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-900 underline cursor-pointer"
-                  >
-                    <ArrowLeftIcon className="w-3.5 h-3.5" />
-                    <span>Back to CMHO Approval List</span>
-                  </button>
+
+                {/* 1. Compact Navy-Blue Page Heading with Back Button & Financial Year */}
+                <div className="w-full py-2 px-3 sm:px-4 rounded-xl shadow-sm bg-gradient-to-r from-[#0f172a] via-[#172554] to-[#1e3a8a] text-white flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <button
+                      onClick={() => setViewMode('main')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-white bg-white/10 hover:bg-white/20 border border-white/20 transition cursor-pointer shrink-0"
+                    >
+                      <ArrowLeftIcon className="w-3.5 h-3.5 text-blue-200" />
+                      <span>Back</span>
+                    </button>
+                    <span className="text-sm sm:text-base font-bold tracking-wide truncate">
+                      Approval of Forwarded Indents from Parent CHCs
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <label className="text-xs font-medium text-blue-100 whitespace-nowrap">
+                      Financial Year:
+                    </label>
+                    <select
+                      value={selectedFinYear}
+                      onChange={(e) => setSelectedFinYear(e.target.value)}
+                      className="px-2.5 py-1 text-xs bg-white/10 border border-white/25 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400 text-white font-semibold cursor-pointer"
+                    >
+                      {finYears.map(fy => (
+                        <option key={fy.accYrSetId} value={fy.accYrSetId} className="text-slate-900 bg-white">
+                          {fy.accYear}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
-                {/* 1. Light Green Banner: "Approval of Forwarded Indents from Parent CHCs" */}
-                <div 
-                  className="w-full text-center py-2 px-4"
-                  style={{ backgroundColor: '#c2eab7', border: '1px solid #7cb971' }}
-                >
-                  <span className="text-sm sm:text-base font-bold text-black tracking-normal">
-                    Approval of Forwarded Indents from Parent CHCs
-                  </span>
-                </div>
-
-                {/* 2. Controls Section (Financial Year, Select Drug, Dispatch No, Dispatch Date, Save, Freeze) */}
-                <div className="flex justify-center my-3">
-                  <table style={{ borderSpacing: '10px 6px', borderCollapse: 'separate', fontSize: '12px' }}>
-                    <tbody>
-                      <tr>
-                        {/* Financial Year */}
-                        <td style={{ textAlign: 'right', paddingRight: '6px', verticalAlign: 'middle', whiteSpace: 'nowrap', color: '#000' }}>
-                          Financial Year:
-                        </td>
-                        <td style={{ paddingRight: '35px', verticalAlign: 'middle' }}>
-                          <select
-                            value={selectedFinYear}
-                            onChange={(e) => setSelectedFinYear(e.target.value)}
-                            style={{ padding: '2px 6px', fontSize: '12px', border: '1px solid #7f9db9', backgroundColor: '#fff', width: '130px', color: '#000' }}
-                          >
-                            {finYears.map(fy => (
-                              <option key={fy.accYrSetId} value={fy.accYrSetId}>{fy.accYear}</option>
-                            ))}
-                          </select>
-                        </td>
-
-                        {/* Dispatch No. */}
-                        <td style={{ textAlign: 'right', paddingRight: '6px', verticalAlign: 'middle', whiteSpace: 'nowrap', color: '#000' }}>
-                          Dispatch No.
-                        </td>
-                        <td style={{ verticalAlign: 'middle' }}>
-                          <input
-                            type="text"
-                            value={dispatchNo}
-                            onChange={(e) => setDispatchNo(e.target.value)}
-                            style={{ padding: '2px 6px', fontSize: '12px', border: '1px solid #7f9db9', width: '170px', backgroundColor: '#fff', color: '#000' }}
-                          />
-                        </td>
-                      </tr>
-
-                      <tr>
-                        {/* Select Drug */}
-                        <td style={{ textAlign: 'right', paddingRight: '6px', verticalAlign: 'middle', whiteSpace: 'nowrap', color: '#000' }}>
-                          Select Drug:
-                        </td>
-                        <td style={{ paddingRight: '35px', verticalAlign: 'middle' }}>
-                          <select
-                            value={selectedDrug}
-                            onChange={(e) => setSelectedDrug(e.target.value)}
-                            disabled={loadingDrugs}
-                            style={{ padding: '2px 6px', fontSize: '12px', border: '1px solid #7f9db9', backgroundColor: '#fff', width: '220px', color: '#000' }}
-                          >
-                            {loadingDrugs && <option value="0">Loading Drugs...</option>}
-                            {!loadingDrugs && drugs.length === 0 && <option value="0">No Drugs Found</option>}
-                            {drugs.map(d => (
-                              <option key={d.itemId} value={d.itemId}>
-                                {d.itemCode}-{d.itemName}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-
-                        {/* Dispatch Date */}
-                        <td style={{ textAlign: 'right', paddingRight: '6px', verticalAlign: 'middle', whiteSpace: 'nowrap', color: '#000' }}>
-                          Dispatch Date
-                        </td>
-                        <td style={{ verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
-                          <input
-                            type="date"
-                            value={dispatchDate}
-                            onChange={(e) => setDispatchDate(e.target.value)}
-                            style={{ padding: '2px 6px', fontSize: '12px', border: '1px solid #7f9db9', width: '170px', backgroundColor: '#fff', color: '#000' }}
-                          />
-                        </td>
-                      </tr>
-
-                      {/* Save Button Row */}
-                      <tr>
-                        <td colSpan={2}></td>
-                        <td colSpan={2} style={{ textAlign: 'center', paddingTop: '4px' }}>
-                          <button
-                            onClick={handleSaveDispatch}
-                            disabled={savingDispatch}
-                            style={{
-                              backgroundColor: '#2d572c',
-                              color: '#ffffff',
-                              fontWeight: 'bold',
+                {/* 2. Compact Controls Bar (Select Drug, Dispatch No, Dispatch Date, Save, Freeze) */}
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm px-4 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+                    {/* Select Drug */}
+                    <div className="flex items-center gap-2 flex-1 min-w-[260px] max-w-[360px]">
+                      <label className="font-semibold text-slate-700 whitespace-nowrap">
+                        Select Drug:
+                      </label>
+                      <div className="flex-1 text-left">
+                        <Select
+                          isDisabled={loadingDrugs}
+                          isLoading={loadingDrugs}
+                          isSearchable
+                          options={filteredSortedDrugOptions}
+                          value={currentDrugOption}
+                          inputValue={drugSearchInput}
+                          filterOption={() => true}
+                          onInputChange={(val, actionMeta) => {
+                            if (actionMeta.action === 'input-change') {
+                              setDrugSearchInput(val);
+                            } else if (actionMeta.action === 'menu-close' || actionMeta.action === 'set-value') {
+                              setDrugSearchInput('');
+                            }
+                          }}
+                          onChange={(opt) => {
+                            setSelectedDrug(opt ? opt.value : '0');
+                            setDrugSearchInput('');
+                          }}
+                          placeholder={loadingDrugs ? 'Loading Drugs...' : 'Type or select drug...'}
+                          noOptionsMessage={() => 'No Drugs Found'}
+                          menuPortalTarget={typeof document !== 'undefined' ? document.body : null}
+                          styles={{
+                            control: (base, state) => ({
+                              ...base,
+                              minHeight: '30px',
+                              height: '30px',
                               fontSize: '12px',
-                              padding: '2px 22px',
-                              border: '1px solid #1e3b1d',
-                              cursor: 'pointer'
-                            }}
-                          >
-                            {savingDispatch ? 'Saving...' : 'Save'}
-                          </button>
-                        </td>
-                      </tr>
-
-                      {/* Freeze Button Row */}
-                      <tr>
-                        <td colSpan={4} style={{ textAlign: 'center', paddingTop: '8px' }}>
-                          <button
-                            onClick={handleFreeze}
-                            disabled={freezing || isFrozen}
-                            style={{
-                              backgroundColor: '#f0f0f0',
-                              color: isFrozen ? '#888888' : '#000000',
+                              borderColor: state.isFocused ? '#2563eb' : '#cbd5e1',
+                              borderRadius: '0.5rem',
+                              boxShadow: state.isFocused ? '0 0 0 2px rgba(37, 99, 235, 0.2)' : 'none',
+                              backgroundColor: '#fff',
+                              '&:hover': { borderColor: '#2563eb' }
+                            }),
+                            valueContainer: (base) => ({
+                              ...base,
+                              height: '28px',
+                              padding: '0 8px'
+                            }),
+                            input: (base) => ({
+                              ...base,
+                              margin: 0,
+                              padding: 0,
+                              color: '#1e293b'
+                            }),
+                            singleValue: (base) => ({
+                              ...base,
+                              color: '#1e293b',
+                              fontWeight: 500
+                            }),
+                            indicatorsContainer: (base) => ({
+                              ...base,
+                              height: '28px'
+                            }),
+                            dropdownIndicator: (base) => ({
+                              ...base,
+                              padding: '3px 6px',
+                              color: '#475569'
+                            }),
+                            option: (base, state) => ({
+                              ...base,
                               fontSize: '12px',
-                              padding: '2px 18px',
-                              border: '1px solid #7f9db9',
-                              cursor: (freezing || isFrozen) ? 'not-allowed' : 'pointer',
-                              opacity: isFrozen ? 0.7 : 1
-                            }}
-                          >
-                            {freezing ? 'Freezing...' : 'Freeze'}
-                          </button>
-                        </td>
-                      </tr>
+                              padding: '6px 10px',
+                              color: state.isSelected ? '#1e3a8a' : '#1e293b',
+                              fontWeight: state.isSelected ? 600 : 400,
+                              backgroundColor: state.isSelected ? '#dbeafe' : state.isFocused ? '#eff6ff' : '#fff'
+                            }),
+                            menuPortal: (base) => ({
+                              ...base,
+                              zIndex: 9999
+                            })
+                          }}
+                        />
+                      </div>
+                    </div>
 
-                      {/* Status Message Row (lblMsg) */}
-                      {statusMsg.text && (
-                        <tr>
-                          <td colSpan={4} style={{ textAlign: 'center', paddingTop: '4px', fontSize: '12px', fontWeight: 'bold', color: statusMsg.isError ? '#cc0000' : '#008000' }}>
-                            {statusMsg.text}
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                    {/* Dispatch No. */}
+                    <div className="flex items-center gap-2">
+                      <label className="font-semibold text-slate-700 whitespace-nowrap">
+                        Dispatch No.:
+                      </label>
+                      <input
+                        type="text"
+                        value={dispatchNo}
+                        onChange={(e) => setDispatchNo(e.target.value)}
+                        placeholder="Enter Dispatch No."
+                        className="w-36 px-2.5 py-1 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-800"
+                      />
+                    </div>
 
-                {/* 3. Thin Light Green Separator Bar across table width */}
-                <div 
-                  className="w-full my-2"
-                  style={{ backgroundColor: '#c2eab7', height: '14px', border: '1px solid #7cb971' }}
-                />
+                    {/* Dispatch Date */}
+                    <div className="flex items-center gap-2">
+                      <label className="font-semibold text-slate-700 whitespace-nowrap">
+                        Dispatch Date:
+                      </label>
+                      <input
+                        type="date"
+                        value={dispatchDate}
+                        onChange={(e) => setDispatchDate(e.target.value)}
+                        className="w-36 px-2.5 py-1 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-800"
+                      />
+                    </div>
 
-                {/* 4. Main Category Table matching gv1 */}
-                <div className="w-full overflow-x-auto pt-1">
-                  <table 
-                    className="w-full text-xs text-center border-collapse"
-                    style={{ border: '1px solid #000000', borderCollapse: 'collapse', fontSize: '11px' }}
-                  >
-                    <thead>
-                      <tr 
-                        className="text-white font-bold"
-                        style={{ backgroundColor: '#003300' }}
+                    {/* Save Dispatch & Freeze Buttons */}
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={handleSaveDispatch}
+                        disabled={savingDispatch}
+                        className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
                       >
-                        <th className="py-2 px-1" style={{ border: '1px solid #000000', width: '35px' }}>Sl. No.</th>
-                        <th className="py-2 px-2" style={{ border: '1px solid #000000' }}>CHC Current Stock</th>
-                        <th className="py-2 px-2" style={{ border: '1px solid #000000' }}>CHC Estimated Consumption Qty</th>
-                        <th className="py-2 px-2" style={{ border: '1px solid #000000' }}>CHC Approved Qty</th>
-                        <th className="py-2 px-2" style={{ border: '1px solid #000000' }}>UPHC Current Stock</th>
-                        <th className="py-2 px-2" style={{ border: '1px solid #000000' }}>UPHC Estimated Cosumption Qty</th>
-                        <th className="py-2 px-2" style={{ border: '1px solid #000000' }}>UPHC Indent Qty</th>
-                        <th className="py-2 px-2" style={{ border: '1px solid #000000' }}>DH Current Stock</th>
-                        <th className="py-2 px-2" style={{ border: '1px solid #000000' }}>DH Estimated Consumption Qty</th>
-                        <th className="py-2 px-2" style={{ border: '1px solid #000000' }}>DH Indent Qty</th>
-                        <th className="py-2 px-2" style={{ border: '1px solid #000000' }}>CMHO Current Stock</th>
-                        <th className="py-2 px-2" style={{ border: '1px solid #000000' }}>CMHO Estimated Consumption Qty</th>
-                        <th className="py-2 px-2" style={{ border: '1px solid #000000' }}>CMHO Indent Qty</th>
-                        <th className="py-2 px-2" style={{ border: '1px solid #000000' }}>CH Current Stock</th>
-                        <th className="py-2 px-2" style={{ border: '1px solid #000000' }}>CH Estimated Cosumption Qty</th>
-                        <th className="py-2 px-2" style={{ border: '1px solid #000000' }}>CH Indent Qty</th>
-                        <th className="py-2 px-2" style={{ border: '1px solid #000000' }}>UHWC Current Stock</th>
-                        <th className="py-2 px-2" style={{ border: '1px solid #000000' }}>UHWC Estimated Consumption Qty</th>
-                        <th className="py-2 px-2" style={{ border: '1px solid #000000' }}>UHWC Indent Qty</th>
-                        <th className="py-2 px-3" style={{ border: '1px solid #000000' }}>CMHO Approved Qty</th>
-                        <th className="py-2 px-3" style={{ border: '1px solid #000000' }}>CMHO Remarks</th>
-                        <th className="py-2 px-2" style={{ border: '1px solid #000000', width: '50px' }}>Actions</th>
-                      </tr>
-                    </thead>
+                        {savingDispatch ? 'Saving...' : 'Save Dispatch'}
+                      </button>
 
-                    <tbody>
-                      {loadingItemData ? (
-                        <tr>
-                          <td colSpan={22} className="py-8 text-center text-slate-500" style={{ border: '1px solid #000000', backgroundColor: '#fff' }}>
-                            <ArrowPathIcon className="w-5 h-5 animate-spin mx-auto text-emerald-700 mb-1" />
-                            Loading...
-                          </td>
+                      <button
+                        onClick={handleFreeze}
+                        disabled={freezing || isFrozen}
+                        className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-xs transition whitespace-nowrap ${
+                          isFrozen
+                            ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                            : 'bg-[#0f172a] hover:bg-slate-800 text-white cursor-pointer'
+                        }`}
+                      >
+                        {freezing ? 'Freezing...' : isFrozen ? 'Frozen' : 'Freeze'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {statusMsg.text && (
+                    <div className="mt-2.5 text-center">
+                      <span
+                        className={`inline-block px-3 py-0.5 rounded-full text-xs font-semibold border ${
+                          statusMsg.isError
+                            ? 'bg-red-50 text-red-700 border-red-200'
+                            : 'bg-blue-50 text-blue-700 border-blue-200'
+                        }`}
+                      >
+                        {statusMsg.text}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* 3. Main Category Table Card */}
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                  {/* Multi-Row Bulk Save Action Bar */}
+                  <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
+                      <span>
+                        Showing <strong className="text-slate-900">{approvalRows.length}</strong> item(s) •{' '}
+                        <strong className="text-blue-700">{selectedRowIds.size}</strong> selected
+                      </span>
+                      <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-slate-600">
+                        <span className="w-3 h-3 rounded-xs bg-green-200 border border-green-400 inline-block"></span>
+                        Approved
+                      </span>
+                      <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-slate-600">
+                        <span className="w-3 h-3 rounded-xs bg-red-200 border border-red-400 inline-block"></span>
+                        Pending
+                      </span>
+                    </div>
+                    <button
+                      onClick={handleBulkSaveSelected}
+                      disabled={savingBulk || selectedRowIds.size === 0}
+                      className={`px-4 py-1.5 rounded-lg text-xs font-semibold shadow-xs transition ${
+                        selectedRowIds.size > 0
+                          ? 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer'
+                          : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                      }`}
+                    >
+                      {savingBulk ? 'Saving Selected...' : `Save Selected (${selectedRowIds.size})`}
+                    </button>
+                  </div>
+
+                  <div className="w-full overflow-x-auto">
+                    <table className="w-full text-[11px] text-center border-collapse">
+                      <thead>
+                        <tr className="bg-[#0f172a] text-white font-semibold">
+                          <th className="py-2.5 px-2 border border-slate-700" style={{ width: '38px' }}>
+                            <input
+                              type="checkbox"
+                              checked={allRowsChecked}
+                              onChange={toggleSelectAllRows}
+                              disabled={approvalRows.length === 0}
+                              title="Select / Deselect All"
+                              className="cursor-pointer accent-blue-500 w-3.5 h-3.5"
+                            />
+                          </th>
+                          <th className="py-2.5 px-2 border border-slate-700" style={{ width: '40px' }}>Sl. No.</th>
+                          <th className="py-2.5 px-2.5 border border-slate-700 whitespace-nowrap">Item Code</th>
+                          <th className="py-2.5 px-2 border border-slate-700">CHC Current Stock</th>
+                          <th className="py-2.5 px-2 border border-slate-700">CHC Estimated Consumption Qty</th>
+                          <th className="py-2.5 px-2 border border-slate-700">CHC Approved Qty</th>
+                          <th className="py-2.5 px-2 border border-slate-700">UPHC Current Stock</th>
+                          <th className="py-2.5 px-2 border border-slate-700">UPHC Estimated Cosumption Qty</th>
+                          <th className="py-2.5 px-2 border border-slate-700">UPHC Indent Qty</th>
+                          <th className="py-2.5 px-2 border border-slate-700">DH Current Stock</th>
+                          <th className="py-2.5 px-2 border border-slate-700">DH Estimated Consumption Qty</th>
+                          <th className="py-2.5 px-2 border border-slate-700">DH Indent Qty</th>
+                          <th className="py-2.5 px-2 border border-slate-700">CMHO Current Stock</th>
+                          <th className="py-2.5 px-2 border border-slate-700">CMHO Estimated Consumption Qty</th>
+                          <th className="py-2.5 px-2 border border-slate-700">CMHO Indent Qty</th>
+                          <th className="py-2.5 px-2 border border-slate-700">CH Current Stock</th>
+                          <th className="py-2.5 px-2 border border-slate-700">CH Estimated Cosumption Qty</th>
+                          <th className="py-2.5 px-2 border border-slate-700">CH Indent Qty</th>
+                          <th className="py-2.5 px-2 border border-slate-700">UHWC Current Stock</th>
+                          <th className="py-2.5 px-2 border border-slate-700">UHWC Estimated Consumption Qty</th>
+                          <th className="py-2.5 px-2 border border-slate-700">UHWC Indent Qty</th>
+                          <th className="py-2.5 px-3 border border-slate-700 bg-blue-950">CMHO Approved Qty</th>
+                          <th className="py-2.5 px-3 border border-slate-700 bg-blue-950">CMHO Remarks</th>
+                          <th className="py-2.5 px-2 border border-slate-700" style={{ width: '54px' }}>Actions</th>
                         </tr>
-                      ) : (
-                        (() => {
-                          const cat = itemApprovalData?.categoryData || EMPTY_CATEGORY_DATA;
-                          const isApproved = Number(cat.cmhoApprovedQty) > 0;
-                          const rowBgColor = isApproved ? '#adff2f' : '#ffc0cb'; // GreenYellow if approved, Pink if 0
+                      </thead>
 
-                          return (
-                            <tr style={{ backgroundColor: rowBgColor, color: '#000000' }}>
-                              <td className="py-1 px-1 font-medium" style={{ border: '1px solid #000000' }}>1</td>
-                              <td className="py-1 px-2 whitespace-nowrap" style={{ border: '1px solid #000000' }}>{cat.bmoCurrentStock || 0}</td>
-                              <td className="py-1 px-2 whitespace-nowrap" style={{ border: '1px solid #000000' }}>{cat.bmoConsumeQty || 0}</td>
-                              <td className="py-1 px-2 whitespace-nowrap font-medium" style={{ border: '1px solid #000000' }}>{cat.bmoApr || 0}</td>
-                              <td className="py-1 px-2 whitespace-nowrap" style={{ border: '1px solid #000000' }}>{cat.uphcCurrentStock || 0}</td>
-                              <td className="py-1 px-2 whitespace-nowrap" style={{ border: '1px solid #000000' }}>{cat.uphcConsumeQty || 0}</td>
-                              <td className="py-1 px-2 whitespace-nowrap font-medium" style={{ border: '1px solid #000000' }}>{cat.uphcApr || 0}</td>
-                              <td className="py-1 px-2 whitespace-nowrap" style={{ border: '1px solid #000000' }}>{cat.dhsCurrentStock || 0}</td>
-                              <td className="py-1 px-2 whitespace-nowrap" style={{ border: '1px solid #000000' }}>{cat.dhsConsumeQty || 0}</td>
-                              <td className="py-1 px-2 whitespace-nowrap" style={{ border: '1px solid #000000' }}>{cat.dhsApr || 0}</td>
-                              <td className="py-1 px-2 whitespace-nowrap" style={{ border: '1px solid #000000' }}>{cat.cmhoCurrentStock || 0}</td>
-                              <td className="py-1 px-2 whitespace-nowrap" style={{ border: '1px solid #000000' }}>{cat.cmhoConsumeQty || 0}</td>
-                              <td className="py-1 px-2 whitespace-nowrap" style={{ border: '1px solid #000000' }}>{cat.cmhoApr || 0}</td>
-                              <td className="py-1 px-2 whitespace-nowrap" style={{ border: '1px solid #000000' }}>{cat.chCurrentStock || 0}</td>
-                              <td className="py-1 px-2 whitespace-nowrap" style={{ border: '1px solid #000000' }}>{cat.chConsumeQty || 0}</td>
-                              <td className="py-1 px-2 whitespace-nowrap" style={{ border: '1px solid #000000' }}>{cat.chApr || 0}</td>
-                              <td className="py-1 px-2 whitespace-nowrap" style={{ border: '1px solid #000000' }}>{cat.uhwcCurrentStock || 0}</td>
-                              <td className="py-1 px-2 whitespace-nowrap" style={{ border: '1px solid #000000' }}>{cat.uhwcConsumeQty || 0}</td>
-                              <td className="py-1 px-2 whitespace-nowrap font-medium" style={{ border: '1px solid #000000' }}>{cat.uhwcApr || 0}</td>
-                              <td className="py-1 px-2 whitespace-nowrap" style={{ border: '1px solid #000000' }}>
-                                <input
-                                  type="number"
-                                  min="0"
-                                  value={approvedQtyInput}
-                                  onChange={(e) => setApprovedQtyInput(e.target.value)}
-                                  className="w-28 px-1.5 py-0.5 text-xs text-black bg-white border border-black focus:outline-none text-left"
-                                />
-                              </td>
-                              <td className="py-1 px-2 whitespace-nowrap" style={{ border: '1px solid #000000' }}>
-                                <input
-                                  type="text"
-                                  value={remarksInput}
-                                  onChange={(e) => setRemarksInput(e.target.value)}
-                                  className="w-32 px-1.5 py-0.5 text-xs text-black bg-white border border-black focus:outline-none text-left"
-                                />
-                              </td>
-                              <td className="py-1 px-1 whitespace-nowrap" style={{ border: '1px solid #000000' }}>
-                                <button
-                                  onClick={handleApproveItem}
-                                  disabled={savingItem}
-                                  className="inline-flex items-center justify-center w-6 h-6 rounded-full text-white cursor-pointer border border-[#1e4d1e]"
-                                  style={{ background: 'radial-gradient(circle at 30% 30%, #7ad65a, #2d8a22)' }}
-                                  title="Approve / Save entered quantity"
-                                  aria-label="Approve"
-                                >
-                                  {savingItem ? (
-                                    <ArrowPathIcon className="w-3.5 h-3.5 animate-spin" />
-                                  ) : (
-                                    <PlusIcon className="w-4 h-4 stroke-[3]" />
-                                  )}
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })()
-                      )}
-                    </tbody>
-                  </table>
+                      <tbody className="divide-y divide-slate-200">
+                        {loadingItemData ? (
+                          <tr>
+                            <td colSpan={24} className="py-10 text-center text-slate-500 bg-white">
+                              <ArrowPathIcon className="w-5 h-5 animate-spin mx-auto text-blue-600 mb-1.5" />
+                              Loading...
+                            </td>
+                          </tr>
+                        ) : approvalRows.length === 0 ? (
+                          <tr>
+                            <td colSpan={24} className="py-8 text-center text-slate-500 bg-white">
+                              No Item found
+                            </td>
+                          </tr>
+                        ) : (
+                          approvalRows.map((row, idx) => {
+                            const cat = row.categoryData || EMPTY_CATEGORY_DATA;
+                            const isApproved = Number(cat.cmhoApprovedQty) > 0;
+                            const isRowSaving = savingRowId === row.itemId;
+                            const isChecked = selectedRowIds.has(row.itemId);
+
+                            return (
+                              <tr
+                                key={row.itemId}
+                                className={`transition-colors text-slate-900 ${
+                                  isApproved
+                                    ? 'bg-green-100 hover:bg-green-200/80'
+                                    : 'bg-red-100 hover:bg-red-200/80'
+                                } ${isChecked ? 'ring-2 ring-inset ring-blue-600' : ''}`}
+                              >
+                                <td className="py-1.5 px-2 border border-slate-200">
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    onChange={() => toggleRowSelection(row.itemId)}
+                                    className="cursor-pointer accent-blue-600 w-3.5 h-3.5"
+                                  />
+                                </td>
+                                <td className="py-1.5 px-2 border border-slate-200 font-medium text-slate-600">{idx + 1}</td>
+                                <td className="py-1.5 px-2.5 border border-slate-200 whitespace-nowrap font-mono font-bold text-blue-800" title={row.itemName}>
+                                  {row.itemCode || '-'}
+                                </td>
+                                <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">{cat.bmoCurrentStock || 0}</td>
+                                <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">{cat.bmoConsumeQty || 0}</td>
+                                <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap font-semibold">{cat.bmoApr || 0}</td>
+                                <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">{cat.uphcCurrentStock || 0}</td>
+                                <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">{cat.uphcConsumeQty || 0}</td>
+                                <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap font-semibold">{cat.uphcApr || 0}</td>
+                                <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">{cat.dhsCurrentStock || 0}</td>
+                                <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">{cat.dhsConsumeQty || 0}</td>
+                                <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">{cat.dhsApr || 0}</td>
+                                <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">{cat.cmhoCurrentStock || 0}</td>
+                                <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">{cat.cmhoConsumeQty || 0}</td>
+                                <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">{cat.cmhoApr || 0}</td>
+                                <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">{cat.chCurrentStock || 0}</td>
+                                <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">{cat.chConsumeQty || 0}</td>
+                                <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">{cat.chApr || 0}</td>
+                                <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">{cat.uhwcCurrentStock || 0}</td>
+                                <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">{cat.uhwcConsumeQty || 0}</td>
+                                <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap font-semibold">{cat.uhwcApr || 0}</td>
+                                <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    value={row.approvedQtyInput}
+                                    onChange={(e) => updateRowField(row.itemId, 'approvedQtyInput', e.target.value)}
+                                    className="w-24 px-2 py-1 text-xs text-slate-900 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-left font-medium"
+                                  />
+                                </td>
+                                <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">
+                                  <input
+                                    type="text"
+                                    value={row.remarksInput}
+                                    onChange={(e) => updateRowField(row.itemId, 'remarksInput', e.target.value)}
+                                    className="w-32 px-2 py-1 text-xs text-slate-900 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-left"
+                                  />
+                                </td>
+                                <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">
+                                  <button
+                                    onClick={() => handleApproveSingleRow(row)}
+                                    disabled={isRowSaving || savingBulk}
+                                    className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition cursor-pointer disabled:opacity-50"
+                                    title="Approve / Save entered quantity"
+                                    aria-label="Approve"
+                                  >
+                                    {isRowSaving ? (
+                                      <ArrowPathIcon className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <PlusIcon className="w-4 h-4 stroke-[2.5]" />
+                                    )}
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
 
               </div>
@@ -834,16 +1079,15 @@ export default function CmhoApprovalPage() {
                 <div className="flex justify-between items-center pb-1 print:hidden">
                   <button
                     onClick={() => setViewMode('main')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg shadow-xs cursor-pointer"
                   >
-                    <ArrowLeftIcon className="w-4 h-4" />
+                    <ArrowLeftIcon className="w-4 h-4 text-blue-600" />
                     <span>Back to List</span>
                   </button>
 
                   <button
                     onClick={() => window.print()}
-                    className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-white rounded cursor-pointer"
-                    style={{ backgroundColor: '#669999' }}
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-xs cursor-pointer"
                   >
                     <PrinterIcon className="w-4 h-4" />
                     <span>PDF Download</span>
@@ -851,46 +1095,46 @@ export default function CmhoApprovalPage() {
                 </div>
 
                 {/* Printable Report matching SummaryCMHOApprovalReport.aspx */}
-                <div className="border border-slate-300 p-6 space-y-4 text-xs bg-white print:border-none print:p-0">
-                  <div className="border-b border-slate-300 pb-3 space-y-1">
-                    <p><span className="font-bold">Health Facility:</span> CMHO Office Store</p>
-                    <p><span className="font-bold">District Name:</span> District Health Office</p>
-                    <p><span className="font-bold">Dispatch No :-</span> {dispatchNo} Dated :- {toDisplayDate(dispatchDate)}</p>
+                <div className="border border-slate-200 rounded-xl p-6 space-y-4 text-xs bg-white shadow-sm print:border-none print:shadow-none print:p-0">
+                  <div className="border-b border-slate-200 pb-3 space-y-1">
+                    <p><span className="font-bold text-slate-800">Health Facility:</span> CMHO Office Store</p>
+                    <p><span className="font-bold text-slate-800">District Name:</span> District Health Office</p>
+                    <p><span className="font-bold text-slate-800">Dispatch No :-</span> {dispatchNo} Dated :- {toDisplayDate(dispatchDate)}</p>
                   </div>
 
                   {loadingSummary ? (
                     <div className="py-8 text-center text-slate-500">
-                      <ArrowPathIcon className="w-5 h-5 animate-spin mx-auto text-emerald-700" />
+                      <ArrowPathIcon className="w-5 h-5 animate-spin mx-auto text-blue-600" />
                     </div>
                   ) : (
                     <table className="w-full text-xs text-left border-collapse border border-slate-300">
                       <thead>
-                        <tr className="bg-slate-100 text-slate-800 font-bold border-b border-slate-300 text-center">
-                          <th className="p-1.5 border border-slate-300">Sl. No.</th>
-                          <th className="p-1.5 border border-slate-300">Item Code</th>
-                          <th className="p-1.5 border border-slate-300 text-left">Item Name</th>
-                          <th className="p-1.5 border border-slate-300">CHC Approved</th>
-                          <th className="p-1.5 border border-slate-300">UPHC Indent</th>
-                          <th className="p-1.5 border border-slate-300">DH Indent</th>
-                          <th className="p-1.5 border border-slate-300">CMHO Indent</th>
-                          <th className="p-1.5 border border-slate-300">CH Indent</th>
-                          <th className="p-1.5 border border-slate-300">UHWC Indent</th>
-                          <th className="p-1.5 border border-slate-300 bg-emerald-50">CMHO Approved</th>
+                        <tr className="bg-[#0f172a] text-white font-semibold border-b border-slate-700 text-center">
+                          <th className="p-2 border border-slate-700">Sl. No.</th>
+                          <th className="p-2 border border-slate-700">Item Code</th>
+                          <th className="p-2 border border-slate-700 text-left">Item Name</th>
+                          <th className="p-2 border border-slate-700">CHC Approved</th>
+                          <th className="p-2 border border-slate-700">UPHC Indent</th>
+                          <th className="p-2 border border-slate-700">DH Indent</th>
+                          <th className="p-2 border border-slate-700">CMHO Indent</th>
+                          <th className="p-2 border border-slate-700">CH Indent</th>
+                          <th className="p-2 border border-slate-700">UHWC Indent</th>
+                          <th className="p-2 border border-slate-700 bg-blue-900">CMHO Approved</th>
                         </tr>
                       </thead>
                       <tbody>
                         {summaryReportList.map((row, idx) => (
-                          <tr key={idx} className="border-b border-slate-300 text-center hover:bg-slate-50">
-                            <td className="p-1 border border-slate-300">{idx + 1}</td>
-                            <td className="p-1 border border-slate-300 font-bold text-indigo-700">{row.itemCode}</td>
-                            <td className="p-1 border border-slate-300 text-left font-medium">{row.itemName}</td>
-                            <td className="p-1 border border-slate-300">{row.bmoApr}</td>
-                            <td className="p-1 border border-slate-300">{row.uphcApr}</td>
-                            <td className="p-1 border border-slate-300">{row.dhsApr}</td>
-                            <td className="p-1 border border-slate-300">{row.cmhoApr}</td>
-                            <td className="p-1 border border-slate-300">{row.chApr}</td>
-                            <td className="p-1 border border-slate-300">{row.uhwcApr}</td>
-                            <td className="p-1 border border-slate-300 font-bold text-emerald-800 bg-emerald-50">{row.cmhoApprovedQty}</td>
+                          <tr key={idx} className="border-b border-slate-200 text-center hover:bg-blue-50/50">
+                            <td className="p-1.5 border border-slate-200">{idx + 1}</td>
+                            <td className="p-1.5 border border-slate-200 font-bold text-blue-700">{row.itemCode}</td>
+                            <td className="p-1.5 border border-slate-200 text-left font-medium">{row.itemName}</td>
+                            <td className="p-1.5 border border-slate-200">{row.bmoApr}</td>
+                            <td className="p-1.5 border border-slate-200">{row.uphcApr}</td>
+                            <td className="p-1.5 border border-slate-200">{row.dhsApr}</td>
+                            <td className="p-1.5 border border-slate-200">{row.cmhoApr}</td>
+                            <td className="p-1.5 border border-slate-200">{row.chApr}</td>
+                            <td className="p-1.5 border border-slate-200">{row.uhwcApr}</td>
+                            <td className="p-1.5 border border-slate-200 font-bold text-blue-800 bg-blue-50">{row.cmhoApprovedQty}</td>
                           </tr>
                         ))}
                       </tbody>

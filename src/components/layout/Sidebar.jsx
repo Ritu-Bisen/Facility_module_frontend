@@ -12,6 +12,8 @@ import {
   ChartBarIcon
 } from '@heroicons/react/24/outline';
 import { isMedicalCollegeOrDmeFacility } from '../../utils/reagentIndentHelper';
+import { isPhcFacility, isDhFacility } from '../../utils/facilityRoleHelper';
+// import { ANALYTICAL_DASHBOARDS } from '../../config/analyticalDashboards';
 
 export default function Sidebar() {
   const { user } = useAuth();
@@ -109,8 +111,22 @@ export default function Sidebar() {
   const isAyushHod = currentHodId === 7 || currentHodId === 3 || isAyushUser;
   const isDmeHod = currentHodId === 3 || currentHodId === 2;
   const isHod2Or3 = currentHodId === 2 || currentHodId === 3 || currentHodId === 7 || isAyushUser;
+  const isPhc = isPhcFacility(user, facilityType);
+  const isDh = isDhFacility(user, facilityType);
+  const canViewApprovedIndentReport = isChcFacility || isCmhoUser || isPhc || isDh;
 
   const hardcodedModules = [
+    // ...(isCmhoUser ? [{
+    //   moduleId: 'analytical_dashboard_module',
+    //   moduleName: 'Analytical Dashboard',
+    //   Icon: ChartBarIcon,
+    //   screens: ANALYTICAL_DASHBOARDS.map((dash) => ({
+    //     screenId: dash.screenId,
+    //     screenUrl: dash.path,
+    //     screenName: dash.title,
+    //     canView: true
+    //   }))
+    // }] : []),
     ...(isAyushUser ? [
       {
         moduleId: 'ayush_issue_module',
@@ -186,7 +202,7 @@ export default function Sidebar() {
             { screenId: 'ai_cmho_status_report', screenUrl: '/annual-indent/cmho-status-report', screenName: 'Status Report for Uploaded and Forwarded Indents(Only for CMHO)', canView: true },
             { screenId: 'ai_bmo_approved_status', screenUrl: '/annual-indent/bmo-approved-status', screenName: 'BMO approved status', canView: true }
           ] : []),
-          ...((isChcFacility || isCmhoUser) ? [
+          ...(canViewApprovedIndentReport ? [
             { screenId: 'ai_approved_indent_report', screenUrl: '/annual-indent/approved-indent-report', screenName: 'Approved Indent Report', canView: true }
           ] : []),
           ...(isMcFacility ? [
@@ -285,8 +301,8 @@ export default function Sidebar() {
             return false;
           }
 
-          // Approved Indent Report only allowed for CHC and CMHO
-          if (!isChcFacility && !isCmhoUser && (url.includes('approved-indent-report') || name.includes('approved indent report') || url.includes('facilityannualindentapprovalstatus'))) {
+          // Approved Indent Report allowed for CHC, CMHO, PHC, and DH
+          if (!canViewApprovedIndentReport && (url.includes('approved-indent-report') || name.includes('approved indent report') || url.includes('facilityannualindentapprovalstatus'))) {
             return false;
           }
 
@@ -331,6 +347,9 @@ export default function Sidebar() {
     const cleanedHardcoded = hardcodedModules.map(m => ({
       ...m,
       screens: (m.screens || []).filter(s => {
+        if ((isPhc || isDh) && s?.screenId === 'ai_approved_indent_report') {
+          return true;
+        }
         const url = (s?.screenUrl || '').toLowerCase();
         const name = (s?.screenName || '').toLowerCase();
         return !disabledUrls.has(url) && !disabledUrls.has(name);
@@ -380,7 +399,7 @@ export default function Sidebar() {
           return { ...s, screenName: 'BMO approved status', screenUrl: '/annual-indent/bmo-approved-status' };
         }
         if (sUrl.includes('facilityannualindentapprovalstatus') || sName.includes('approved indent report') || sName.includes('annual indent approval status')) {
-          if (!isChcFacility && !isCmhoUser) return null;
+          if (!canViewApprovedIndentReport) return null;
           return { ...s, screenName: 'Approved Indent Report', screenUrl: '/annual-indent/approved-indent-report' };
         }
         if (sUrl.includes('daoapproval') || sName.includes('approval of forwarded indent(dao)')) {
@@ -420,7 +439,7 @@ export default function Sidebar() {
     });
 
     return Array.from(moduleMap.values());
-  }, [menus, hardcodedModules, isHod2Or3, isCmhoUser, isDaoAyushFac, isChcFacility]);
+  }, [menus, hardcodedModules, isHod2Or3, isCmhoUser, isDaoAyushFac, isChcFacility, canViewApprovedIndentReport, isPhc, isDh]);
 
   useEffect(() => {
     // Keep parent menu open when navigating to one of its sub-items
@@ -567,7 +586,7 @@ export default function Sidebar() {
 
           const isOpen = openMenus[module.moduleName];
           const isSubActive = viewableScreens.some(sub => active(sub?.screenUrl));
-          const Icon = ClipboardDocumentListIcon; // Default icon for dynamic modules
+          const Icon = module.Icon || ClipboardDocumentListIcon; // Default icon for dynamic modules
           
           return (
             <div key={module.moduleId || module.moduleName} className="flex flex-col mt-1">
