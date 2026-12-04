@@ -90,6 +90,7 @@ import DaoStatusReportPage from '../pages/annual-indent/DaoStatusReportPage';
 import CmhoStatusReportPage from '../pages/annual-indent/CmhoStatusReportPage';
 import CmhoApprovalPage from '../pages/annual-indent/CmhoApprovalPage';
 import BmoApprovedStatusPage from '../pages/annual-indent/BmoApprovedStatusPage';
+import CmhoPreapprovalReportPage from '../pages/annual-indent/CmhoPreapprovalReportPage';
 import ApprovedIndentReportPage from '../pages/annual-indent/ApprovedIndentReportPage';
 import ChcPreapprovalReportPage from '../pages/annual-indent/ChcPreapprovalReportPage';
 import DaoItemWiseAiPage from '../pages/annual-indent/DaoItemWiseAiPage';
@@ -862,6 +863,28 @@ export default function AppRoutes() {
       <Route path="/AnualIndent/Reports/PaindindAprovalOfBMOSatus.aspx" element={
         <ProtectedRoute>
           <BmoApprovedStatusPage />
+        </ProtectedRoute>
+      } />
+
+      {/* CMHO Preapproval Report Routes (DetailCMHOAprovalItemStatus.aspx) */}
+      <Route path="/annual-indent/cmho-preapproval-report" element={
+        <ProtectedRoute>
+          <CmhoPreapprovalReportPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/DetailCMHOAprovalItemStatus.aspx" element={
+        <ProtectedRoute>
+          <CmhoPreapprovalReportPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/AnualIndent/DetailCMHOAprovalItemStatus.aspx" element={
+        <ProtectedRoute>
+          <CmhoPreapprovalReportPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/Facility/DetailCMHOAprovalItemStatus.aspx" element={
+        <ProtectedRoute>
+          <CmhoPreapprovalReportPage />
         </ProtectedRoute>
       } />
 

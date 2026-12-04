@@ -317,7 +317,7 @@ export default function CmhoApprovalPage() {
     setViewMode('summaryReport');
   };
 
-  const buildApprovalRow = useCallback((itemId, itemCode, itemName, categoryData) => {
+  const buildApprovalRow = useCallback((itemId, itemCode, itemName, strength, categoryData) => {
     const cat = categoryData || { ...EMPTY_CATEGORY_DATA };
     const totalSum =
       (Number(cat.bmoApr) || 0) +
@@ -331,6 +331,7 @@ export default function CmhoApprovalPage() {
       itemId: String(itemId),
       itemCode: itemCode || '',
       itemName: itemName || '',
+      strength: strength || '',
       categoryData: cat,
       approvedQtyInput: Number(cat.cmhoApprovedQty) > 0 ? String(cat.cmhoApprovedQty) : String(totalSum),
       remarksInput: cat.remarks ?? ''
@@ -348,7 +349,7 @@ export default function CmhoApprovalPage() {
         });
         if (res.data?.success && Array.isArray(res.data.data)) {
           const rows = res.data.data.map(r =>
-            buildApprovalRow(r.itemId, r.itemCode, r.itemName, r.categoryData)
+            buildApprovalRow(r.itemId, r.itemCode, r.itemName, r.strength, r.categoryData)
           );
           setApprovalRows(rows);
         } else {
@@ -359,12 +360,14 @@ export default function CmhoApprovalPage() {
           params: { districtId, facilityId, finYearId: fyId, itemId: drugSelection }
         });
         const drugMeta = drugs.find(d => String(d.itemId) === String(drugSelection));
+        const itemMeta = res.data?.data?.itemMeta;
         if (res.data?.success && res.data.data?.categoryData) {
           setApprovalRows([
             buildApprovalRow(
               drugSelection,
-              drugMeta?.itemCode || '',
-              drugMeta?.itemName || '',
+              itemMeta?.itemCode || drugMeta?.itemCode || '',
+              itemMeta?.itemName || drugMeta?.itemName || '',
+              itemMeta?.strength || drugMeta?.strength || '',
               res.data.data.categoryData
             )
           ]);
@@ -374,6 +377,7 @@ export default function CmhoApprovalPage() {
               drugSelection,
               drugMeta?.itemCode || '',
               drugMeta?.itemName || '',
+              drugMeta?.strength || '',
               { ...EMPTY_CATEGORY_DATA }
             )
           ]);
@@ -941,6 +945,8 @@ export default function CmhoApprovalPage() {
                           </th>
                           <th className="py-2.5 px-2 border border-slate-700" style={{ width: '40px' }}>Sl. No.</th>
                           <th className="py-2.5 px-2.5 border border-slate-700 whitespace-nowrap">Item Code</th>
+                          <th className="py-2.5 px-2.5 border border-slate-700 whitespace-nowrap text-left">Item Name</th>
+                          <th className="py-2.5 px-2.5 border border-slate-700 whitespace-nowrap text-left">Strength</th>
                           <th className="py-2.5 px-2 border border-slate-700">CHC Current Stock</th>
                           <th className="py-2.5 px-2 border border-slate-700">CHC Estimated Consumption Qty</th>
                           <th className="py-2.5 px-2 border border-slate-700">CHC Approved Qty</th>
@@ -968,14 +974,14 @@ export default function CmhoApprovalPage() {
                       <tbody className="divide-y divide-slate-200">
                         {loadingItemData ? (
                           <tr>
-                            <td colSpan={24} className="py-10 text-center text-slate-500 bg-white">
+                            <td colSpan={26} className="py-10 text-center text-slate-500 bg-white">
                               <ArrowPathIcon className="w-5 h-5 animate-spin mx-auto text-blue-600 mb-1.5" />
                               Loading...
                             </td>
                           </tr>
                         ) : approvalRows.length === 0 ? (
                           <tr>
-                            <td colSpan={24} className="py-8 text-center text-slate-500 bg-white">
+                            <td colSpan={26} className="py-8 text-center text-slate-500 bg-white">
                               No Item found
                             </td>
                           </tr>
@@ -1006,6 +1012,12 @@ export default function CmhoApprovalPage() {
                                 <td className="py-1.5 px-2 border border-slate-200 font-medium text-slate-600">{idx + 1}</td>
                                 <td className="py-1.5 px-2.5 border border-slate-200 whitespace-nowrap font-mono font-bold text-blue-800" title={row.itemName}>
                                   {row.itemCode || '-'}
+                                </td>
+                                <td className="py-1.5 px-2.5 border border-slate-200 whitespace-nowrap text-left font-medium text-slate-800">
+                                  {row.itemName || '-'}
+                                </td>
+                                <td className="py-1.5 px-2.5 border border-slate-200 whitespace-nowrap text-left text-slate-700">
+                                  {row.strength || '-'}
                                 </td>
                                 <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">{cat.bmoCurrentStock || 0}</td>
                                 <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">{cat.bmoConsumeQty || 0}</td>
