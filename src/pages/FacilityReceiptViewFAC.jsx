@@ -7,6 +7,7 @@ import { getReceiptDetails, getStockLocations, saveReceiptItem, getReceiptBatche
 import { 
     ArrowLeftIcon, 
     ArrowPathIcon,
+    CheckCircleIcon,
     DocumentTextIcon,
     PlusCircleIcon,
     TrashIcon
@@ -22,6 +23,7 @@ export default function FacilityReceiptViewFAC() {
     const [locations, setLocations] = useState([]);
     const [itemInputs, setItemInputs] = useState({});
     const [loadedBatches, setLoadedBatches] = useState({});
+    const [completing, setCompleting] = useState(false);
 
     useEffect(() => {
         if (receiptId) {
@@ -68,6 +70,8 @@ export default function FacilityReceiptViewFAC() {
     };
 
     const handleCompleteReceipt = async () => {
+        if (completing) return;
+        setCompleting(true);
         const toastId = toast.loading('Completing receipt...');
         try {
             const res = await completeReceipt(receiptId);
@@ -79,6 +83,8 @@ export default function FacilityReceiptViewFAC() {
             }
         } catch (error) {
             toast.error(error?.response?.data?.message || 'Error completing receipt.', { id: toastId });
+        } finally {
+            setCompleting(false);
         }
     };
 
@@ -100,18 +106,6 @@ export default function FacilityReceiptViewFAC() {
             toast.error(error?.response?.data?.message || 'Failed to delete receipt', { id: toastId });
         }
     };
-
-    // Auto-complete when all items are saved
-    useEffect(() => {
-        if (details && details.items && details.header && details.header.status !== 'C') {
-            const allSaved = details.items.length > 0 && details.items.every(
-                item => item.facReceiptItemId && item.stockLocationName && item.stockLocationName !== '-'
-            );
-            if (allSaved) {
-                handleCompleteReceipt();
-            }
-        }
-    }, [details]);
 
     const toggleRow = async (indentItemId) => {
         const willExpand = !expandedRows[indentItemId];
@@ -184,7 +178,13 @@ export default function FacilityReceiptViewFAC() {
         try {
             const res = await saveReceiptItem(receiptId, payload);
             if (res.success) {
-                toast.success('Saved successfully!', { id: toastId });
+                const allNowSaved = (details?.items || []).every(
+                    i => i.indentItemId === item.indentItemId || (i.facReceiptItemId && i.stockLocationName && i.stockLocationName !== '-')
+                );
+                toast.success(
+                    allNowSaved ? 'Saved successfully! Click "Complete Receipt" to finalize.' : 'Saved successfully!',
+                    { id: toastId }
+                );
                 // Clear batch cache so re-fetch shows updated location
                 setLoadedBatches(prev => {
                     const copy = { ...prev };
@@ -227,6 +227,9 @@ export default function FacilityReceiptViewFAC() {
     }
 
     const { header, items } = details;
+    const allItemsSaved = items.length > 0 && items.every(
+        item => item.facReceiptItemId && item.stockLocationName && item.stockLocationName !== '-'
+    );
 
     return (
     <div className="flex flex-col h-screen bg-slate-50 font-sans">
@@ -255,6 +258,9 @@ export default function FacilityReceiptViewFAC() {
                                 <span className="bg-black/20 px-3 py-1 rounded-lg backdrop-blur-md">
                                     Fin. Year: <span className="font-bold text-white">{header.accYear}</span>
                                 </span>
+                                <span className={`px-3 py-1 rounded-lg backdrop-blur-md ${header.status === 'C' ? 'bg-emerald-900/40 text-emerald-100' : 'bg-amber-500/30 text-amber-100'}`}>
+                                    Status: <span className="font-bold text-white">{header.status === 'C' ? 'Completed' : 'Incomplete'}</span>
+                                </span>
                                 {header.sourceName && (
                                     <span className="bg-black/20 px-3 py-1 rounded-lg backdrop-blur-md">
                                         Source: <span className="font-bold text-white">{header.sourceName}</span>
@@ -265,14 +271,30 @@ export default function FacilityReceiptViewFAC() {
                     </div>
 
                     {header.status !== 'C' && (
-                        <button
-                            onClick={handleDeleteReceipt}
-                            className="flex items-center gap-1.5 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold shadow-md hover:shadow-lg transition-all focus:outline-none self-start sm:self-center"
-                            title="Delete this incomplete receipt"
-                        >
-                            <TrashIcon className="w-4 h-4" />
-                            <span>Delete Receipt</span>
-                        </button>
+                        <div className="flex flex-wrap items-center gap-3 self-start sm:self-center">
+                            <button
+                                onClick={handleCompleteReceipt}
+                                disabled={completing || !allItemsSaved}
+                                className="flex items-center gap-1.5 px-4 py-2 bg-white text-emerald-700 hover:bg-emerald-50 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl text-xs font-bold shadow-md hover:shadow-lg transition-all focus:outline-none"
+                                title={allItemsSaved ? 'Complete this receipt' : 'Save stock location for all items first'}
+                            >
+                                {completing ? (
+                                    <ArrowPathIcon className="w-4 h-4 animate-spin" />
+                                ) : (
+                                    <CheckCircleIcon className="w-4 h-4" />
+                                )}
+                                <span>{completing ? 'Completing...' : 'Complete Receipt'}</span>
+                            </button>
+                            <button
+                                onClick={handleDeleteReceipt}
+                                disabled={completing}
+                                className="flex items-center gap-1.5 px-4 py-2 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-md hover:shadow-lg transition-all focus:outline-none"
+                                title="Delete this incomplete receipt"
+                            >
+                                <TrashIcon className="w-4 h-4" />
+                                <span>Delete Receipt</span>
+                            </button>
+                        </div>
                     )}
                 </div>
             </div>
