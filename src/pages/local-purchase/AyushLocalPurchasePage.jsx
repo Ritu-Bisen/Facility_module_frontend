@@ -56,7 +56,7 @@ export default function AyushLocalPurchasePage() {
       }
     } catch (error) {
       console.error('Failed to fetch AYUSH orders', error);
-      toast.error('Failed to load AYUSH purchase orders');
+      toast.error(error.response?.data?.message || error.response?.data?.error || 'Failed to load AYUSH purchase orders');
     } finally {
       setLoading(false);
     }
@@ -74,11 +74,11 @@ export default function AyushLocalPurchasePage() {
         toast.success('Order deleted successfully');
         fetchOrders();
       } else {
-        toast.error('Failed to delete order');
+        toast.error(res?.message || 'Failed to delete order');
       }
     } catch (error) {
       console.error(error);
-      toast.error('Error deleting order');
+      toast.error(error.response?.data?.message || error.response?.data?.error || 'Error deleting order');
     }
   };
 

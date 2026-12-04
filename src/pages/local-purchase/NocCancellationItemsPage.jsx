@@ -41,9 +41,11 @@ const NocCancellationItemsPage = () => {
             nocDate: items[0].nocDate
           });
         }
+      } else {
+        toast.error(response.message || response.error || 'Failed to fetch NOC items');
       }
     } catch (error) {
-      toast.error('Failed to fetch NOC items');
+      toast.error(error.response?.data?.message || error.response?.data?.error || 'Failed to fetch NOC items');
       console.error(error);
     } finally {
       setLoading(false);
@@ -77,9 +79,11 @@ const NocCancellationItemsPage = () => {
           fetchItems();
           // Clear selection
           setSelectedRows([]);
+        } else {
+          toast.error(res.message || res.error || 'Failed to cancel NOC items');
         }
       } catch (error) {
-        toast.error('Failed to cancel NOC items');
+        toast.error(error.response?.data?.message || error.response?.data?.error || 'Failed to cancel NOC items');
         console.error(error);
       } finally {
         setIsCancelling(false);

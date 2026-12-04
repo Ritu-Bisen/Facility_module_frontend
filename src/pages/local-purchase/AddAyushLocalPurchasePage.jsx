@@ -160,11 +160,11 @@ export default function AddAyushLocalPurchasePage() {
         const orderRes = await getAyushOrderDetails(id);
         if (orderRes && orderRes.success && orderRes.data) {
           const order = orderRes.data;
-          setFinYear(order.finYearId.toString());
-          setSelectedSupplier(order.supplierId.toString());
-          setPoNo(order.poNo);
-          setPoDate(order.date);
-          setStatus(order.status);
+          setFinYear(order.finYearId != null ? order.finYearId.toString() : '');
+          setSelectedSupplier(order.supplierId != null ? order.supplierId.toString() : '');
+          setPoNo(order.poNo || '');
+          setPoDate(order.date || '');
+          setStatus(order.status || 'Incomplete');
           setIsHeaderSaved(true);
           setAddedItems(order.items || []);
           if (order.dispatchNo) setDispatchNo(order.dispatchNo);
@@ -178,7 +178,7 @@ export default function AddAyushLocalPurchasePage() {
       }
     } catch (err) {
       console.error(err);
-      toast.error('Failed to load initial data');
+      toast.error(err.response?.data?.message || err.response?.data?.error || 'Failed to load initial data');
     } finally {
       setIsLoading(false);
     }
@@ -195,32 +195,32 @@ export default function AddAyushLocalPurchasePage() {
         setPoNo(res.poNo);
         toast.success('PO Number generated successfully');
       } else {
-        toast.error('Failed to generate PO number');
+        toast.error(res?.message || 'Failed to generate PO number');
       }
     } catch (err) {
       console.error(err);
-      toast.error('Error generating PO number');
+      toast.error(err.response?.data?.message || err.response?.data?.error || 'Error generating PO number');
     }
   };
 
   const handleSaveHeader = async (e) => {
     if (e) e.preventDefault();
-    if (!selectedSupplier || !poDate || !poNo || !finYear || !contractNo || !tenderNo || !fund) {
+    if (!selectedSupplier || !poDate || !poNo.trim() || !finYear || !contractNo.trim() || !tenderNo || !fund) {
       toast.error('Please fill all header fields (including Contract No, Tender, and Fund) and generate a PO Number');
       return;
     }
 
     setIsSavingHeader(true);
     try {
-      const supplierObj = suppliersList.find(s => s.lpSupplierId.toString() === selectedSupplier.toString());
+      const supplierObj = suppliersList.find(s => s.lpSupplierId?.toString() === selectedSupplier.toString());
       const data = {
         id: id || null,
         supplierId: selectedSupplier,
         supplierName: supplierObj ? supplierObj.supplierName : '',
         date: poDate,
-        poNo,
+        poNo: poNo.trim(),
         finYearId: finYear,
-        contractNo: contractNo,
+        contractNo: contractNo.trim(),
         tenderNo: tenderNo,
         contractDate: poDate,
         fundId: fund
@@ -236,11 +236,11 @@ export default function AddAyushLocalPurchasePage() {
           navigate(`/local-purchase/ayush-local-purchase/edit/${res.poNoId}`);
         }
       } else {
-        toast.error(res.message || 'Failed to save header');
+        toast.error(res?.message || 'Failed to save header');
       }
     } catch (err) {
       console.error(err);
-      toast.error('Error saving header details');
+      toast.error(err.response?.data?.message || err.response?.data?.error || 'Error saving header details');
     } finally {
       setIsSavingHeader(false);
     }
@@ -255,11 +255,11 @@ export default function AddAyushLocalPurchasePage() {
         toast.success('Order deleted successfully');
         navigate('/local-purchase/ayush-local-purchase');
       } else {
-        toast.error('Failed to delete order');
+        toast.error(res?.message || 'Failed to delete order');
       }
     } catch (error) {
       console.error(error);
-      toast.error('Error deleting order');
+      toast.error(error.response?.data?.message || error.response?.data?.error || 'Error deleting order');
     }
   };
 
@@ -279,7 +279,7 @@ export default function AddAyushLocalPurchasePage() {
       toast.success('Supply Order completed successfully');
       navigate('/local-purchase/ayush-local-purchase');
     } catch (error) {
-      toast.error('Failed to complete Supply Order');
+      toast.error(error.response?.data?.message || error.response?.data?.error || 'Failed to complete Supply Order');
       console.error(error);
     } finally {
       setIsCompleting(false);
@@ -294,7 +294,7 @@ export default function AddAyushLocalPurchasePage() {
       toast.success('Supply order amended successfully');
       window.location.reload();
     } catch (error) {
-      toast.error('Failed to amend supply order');
+      toast.error(error.response?.data?.message || error.response?.data?.error || 'Failed to amend supply order');
       console.error(error);
     }
   };
@@ -310,12 +310,12 @@ export default function AddAyushLocalPurchasePage() {
       }
     } catch (err) {
       console.error('Error generating PDF:', err);
-      toast.error('Failed to generate PDF');
+      toast.error(err.response?.data?.message || err.response?.data?.error || 'Failed to generate PDF');
     }
   };
 
   // Item Calculations
-  const selectedItem = localItemsList.find(item => item.id.toString() === selectedItemId.toString());
+  const selectedItem = localItemsList.find(item => item.id?.toString() === selectedItemId.toString());
 
   const getCalculatedPrice = () => {
     const br = parseFloat(basicRate) || 0;
@@ -330,14 +330,28 @@ export default function AddAyushLocalPurchasePage() {
   };
 
   const handleAddItem = async () => {
-    if (!selectedItemId || !qty || !basicRate) {
+    if (!selectedItemId || !selectedItem || qty === '' || basicRate === '') {
       toast.error('Please select an item, and enter both quantity and basic rate');
+      return;
+    }
+    const parsedQty = parseFloat(qty);
+    const parsedBasicRate = parseFloat(basicRate);
+    if (isNaN(parsedQty) || parsedQty <= 0) {
+      toast.error('Quantity must be greater than 0');
+      return;
+    }
+    if (isNaN(parsedBasicRate) || parsedBasicRate < 0) {
+      toast.error('Basic Rate cannot be negative');
       return;
     }
 
     // NOC limit validation
-    if (nocBalance && parseFloat(qty) > (nocBalance.balQyy || 0)) {
-      toast.error(`Order quantity cannot exceed Balance Qty (${nocBalance.balQyy})`);
+    if (nocBalance && parsedQty > Number(nocBalance.balQyy ?? 0)) {
+      toast.error(`Order quantity cannot exceed Balance Qty (${nocBalance.balQyy ?? 0})`);
+      return;
+    }
+    if (selectedNoc && !/^\d+$/.test(String(selectedNoc).trim())) {
+      toast.error('NOC ID must be a valid numeric ID');
       return;
     }
 
@@ -354,19 +368,19 @@ export default function AddAyushLocalPurchasePage() {
         type: selectedItem.mCategory || '—',
         packQty: selectedItem.packQty || '—',
         isEdl: selectedItem.isEdl === 'Y' ? 'EDL' : 'Non-EDL',
-        qty,
-        basicRate,
+        qty: parsedQty,
+        basicRate: parsedBasicRate,
         gst,
         unitPrice,
         totalAmount,
-        nocDetail: selectedNoc,
+        nocDetail: selectedNoc || null,
         manufacturer
       };
 
       const res = await addAyushOrderItem(id, itemData);
       if (res && res.success) {
         toast.success('Item saved to order successfully');
-        setAddedItems([...addedItems, res.data]);
+        setAddedItems([...addedItems, { ...itemData, ...(res.data || {}) }]);
         
         // Reset Item selection fields
         setSelectedItemId('');
@@ -377,11 +391,11 @@ export default function AddAyushLocalPurchasePage() {
         setManufacturer('');
         setNocBalance(null);
       } else {
-        toast.error(res.message || 'Failed to add item');
+        toast.error(res?.message || 'Failed to add item');
       }
     } catch (error) {
       console.error(error);
-      toast.error('Error adding item');
+      toast.error(error.response?.data?.message || error.response?.data?.error || 'Error adding item');
     } finally {
       setIsAddingItem(false);
     }
@@ -393,13 +407,13 @@ export default function AddAyushLocalPurchasePage() {
       const res = await deleteAyushOrderItem(id, orderItemId);
       if (res && res.success) {
         toast.success('Item removed successfully');
-        setAddedItems(addedItems.filter(i => (i.orderItemId || i.lpItemId).toString() !== orderItemId.toString()));
+        setAddedItems(addedItems.filter(i => (i.orderItemId || i.lpItemId)?.toString() !== orderItemId?.toString()));
       } else {
-        toast.error('Failed to remove item');
+        toast.error(res?.message || 'Failed to remove item');
       }
     } catch (err) {
       console.error(err);
-      toast.error('Error removing item');
+      toast.error(err.response?.data?.message || err.response?.data?.error || 'Error removing item');
     }
   };
 
@@ -805,7 +819,7 @@ export default function AddAyushLocalPurchasePage() {
                                 )}
                                 {nocBalance && (
                                   <div className="mt-1 text-[9px] text-blue-700 bg-blue-50 p-0.5 rounded leading-none">
-                                    Bal: <span className={nocBalance.balQyy < parseFloat(qty || 0) ? "text-red-600 font-bold" : "text-blue-600"}>{nocBalance.balQyy}</span>
+                                    Bal: <span className={Number(nocBalance.balQyy ?? 0) < parseFloat(qty || 0) ? "text-red-600 font-bold" : "text-blue-600"}>{nocBalance.balQyy ?? 0}</span>
                                   </div>
                                 )}
                               </div>

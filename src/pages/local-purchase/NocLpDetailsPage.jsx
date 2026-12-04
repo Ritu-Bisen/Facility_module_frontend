@@ -63,7 +63,7 @@ export default function NocLpDetailsPage() {
         }
       } catch (err) {
         console.error('Failed to load dropdown options:', err);
-        setError('Failed to load financial years or medical college options');
+        setError(err.response?.data?.message || err.response?.data?.error || 'Failed to load financial years or medical college options');
       }
     }
 
@@ -103,10 +103,11 @@ export default function NocLpDetailsPage() {
         setReportData(res.data);
       } else {
         setReportData([]);
+        if (res.message || res.error) setError(res.message || res.error);
       }
     } catch (err) {
       console.error('Error fetching NOC summary report:', err);
-      setError('Failed to fetch NOC summary report from database');
+      setError(err.response?.data?.message || err.response?.data?.error || 'Failed to fetch NOC summary report from database');
       setReportData([]);
     } finally {
       setLoading(false);
@@ -118,10 +119,10 @@ export default function NocLpDetailsPage() {
     if (!searchQuery.trim()) return reportData;
     const q = searchQuery.toLowerCase();
     return reportData.filter(row =>
-      (row.itemCode && row.itemCode.toLowerCase().includes(q)) ||
-      (row.itemName && row.itemName.toLowerCase().includes(q)) ||
-      (row.categoryName && row.categoryName.toLowerCase().includes(q)) ||
-      (row.strength && row.strength.toLowerCase().includes(q))
+      String(row.itemCode || '').toLowerCase().includes(q) ||
+      String(row.itemName || '').toLowerCase().includes(q) ||
+      String(row.categoryName || '').toLowerCase().includes(q) ||
+      String(row.strength || '').toLowerCase().includes(q)
     );
   }, [reportData, searchQuery]);
 
@@ -166,9 +167,9 @@ export default function NocLpDetailsPage() {
           <td style="text-align: right;">${row.issueQty || 0}</td>
           <td style="text-align: right;">${row.nocQty || 0}</td>
           <td style="text-align: right;">${row.poSku || 0}</td>
-          <td style="text-align: right;">${row.poValue ? row.poValue.toFixed(2) : '0.00'}</td>
+          <td style="text-align: right;">${Number(row.poValue || 0).toFixed(2)}</td>
           <td style="text-align: right;">${row.receiptQtySku || 0}</td>
-          <td style="text-align: right;">${row.receiptValue ? row.receiptValue.toFixed(2) : '0.00'}</td>
+          <td style="text-align: right;">${Number(row.receiptValue || 0).toFixed(2)}</td>
           <td>${row.categoryName || ''}</td>
         </tr>
       `;

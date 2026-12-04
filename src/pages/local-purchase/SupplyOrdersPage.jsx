@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { getFinYears } from '../../api/contractApi';
 import { getSupplyOrders, getSupplyOrderDetails } from '../../api/localPurchaseApi';
+import { toast } from 'react-hot-toast';
 import { generateSupplyOrderPDF } from '../../utils/supplyOrderPdfGenerator';
 import Sidebar from '../../components/layout/Sidebar';
 import Header from '../../components/layout/Header';
@@ -55,6 +56,7 @@ const SupplyOrdersPage = () => {
       }
     } catch (err) {
       console.error('Failed to load financial years:', err);
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Failed to load financial years');
       setIsLoading(false);
     }
   };
@@ -66,6 +68,7 @@ const SupplyOrdersPage = () => {
       setSupplyOrders(response.data || []);
     } catch (err) {
       console.error('Failed to load supply orders:', err);
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Failed to load supply orders');
       setSupplyOrders([]);
     } finally {
       setIsLoading(false);
@@ -89,9 +92,11 @@ const SupplyOrdersPage = () => {
         generateSupplyOrderPDF(response.data, user);
       } else {
         console.error('Failed to get PDF details');
+        toast.error('Failed to load PDF details');
       }
     } catch (err) {
       console.error('Error generating PDF:', err);
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Failed to generate PDF');
     }
   };
 

@@ -36,7 +36,7 @@ export default function LocalSupplierMaster() {
         setSuppliers(res.data);
       }
     } catch (error) {
-      toast.error('Failed to fetch suppliers');
+      toast.error(error.response?.data?.message || error.response?.data?.error || 'Failed to fetch suppliers');
     } finally {
       setLoading(false);
     }
@@ -58,7 +58,7 @@ export default function LocalSupplierMaster() {
         setActiveTab('form');
       }
     } catch (error) {
-      toast.error('Failed to load supplier details');
+      toast.error(error.response?.data?.message || error.response?.data?.error || 'Failed to load supplier details');
     } finally {
       setFormLoading(false);
     }
@@ -83,7 +83,7 @@ export default function LocalSupplierMaster() {
           fetchSuppliers();
         }
       } catch (error) {
-        toast.error('Failed to delete supplier');
+        toast.error(error.response?.data?.message || error.response?.data?.error || 'Failed to delete supplier');
       }
     }
   };
@@ -95,19 +95,19 @@ export default function LocalSupplierMaster() {
     }
     
     // Check max lengths according to old CS validations
-    if (supplierName.length > 150) return toast.error('Supplier Name too long (max 150)');
-    if (address.length > 1000) return toast.error('Address too long (max 1000)');
-    if (city.length > 150) return toast.error('City too long (max 150)');
-    if (email.length > 150) return toast.error('Email too long (max 150)');
-    if (phone.length > 150) return toast.error('Phone too long (max 150)');
+    if (supplierName.trim().length > 150) return toast.error('Supplier Name too long (max 150)');
+    if (address.trim().length > 1000) return toast.error('Address too long (max 1000)');
+    if (city.trim().length > 150) return toast.error('City too long (max 150)');
+    if (email.trim().length > 150) return toast.error('Email too long (max 150)');
+    if (phone.trim().length > 150) return toast.error('Phone too long (max 150)');
 
     const payload = {
-      supplierCode,
-      supplierName,
-      address,
-      city,
-      email,
-      phone1: phone
+      supplierCode: supplierCode.trim(),
+      supplierName: supplierName.trim(),
+      address: address.trim(),
+      city: city.trim(),
+      email: email.trim(),
+      phone1: phone.trim()
     };
 
     setFormLoading(true);

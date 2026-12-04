@@ -22,9 +22,11 @@ const NocCancellationPage = () => {
       const response = await getNocsForCancellation();
       if (response.success) {
         setData(response.data || []);
+      } else {
+        toast.error(response.message || response.error || 'Failed to fetch NOCs for cancellation');
       }
     } catch (error) {
-      toast.error('Failed to fetch NOCs for cancellation');
+      toast.error(error.response?.data?.message || error.response?.data?.error || 'Failed to fetch NOCs for cancellation');
       console.error(error);
     } finally {
       setLoading(false);

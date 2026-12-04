@@ -66,6 +66,7 @@ const ReceiptPage = () => {
       setItems(data);
     } catch (err) {
       console.error(err);
+      alert(err.response?.data?.error || err.response?.data?.message || 'Failed to load receipt items');
     } finally {
       setItemsLoading(false);
     }
@@ -78,12 +79,32 @@ const ReceiptPage = () => {
       setBatchesByItem(data);
     } catch (err) {
       console.error(err);
+      alert(err.response?.data?.error || err.response?.data?.message || 'Failed to load batches');
     } finally {
       setBatchesLoading(false);
     }
   };
 
+  const isValidDdMmYyyy = (str) => {
+    const m = String(str || '').trim().match(/^(\d{2})-(\d{2})-(\d{4})$/);
+    if (!m) return false;
+    const d = Number(m[1]), mo = Number(m[2]), y = Number(m[3]);
+    if (y < 1900 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31) return false;
+    const dt = new Date(Date.UTC(y, mo - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
+  };
+
   const handleSaveHeader = async () => {
+    const trimmedReceiptNo = String(receiptNo || '').trim();
+    const trimmedReceiptDate = String(receiptDate || '').trim();
+    if (!trimmedReceiptNo) {
+      alert('Please enter Receipt No.');
+      return;
+    }
+    if (!isValidDdMmYyyy(trimmedReceiptDate)) {
+      alert('Please enter Receipt Date in DD-MM-YYYY format (e.g., 04-12-2026).');
+      return;
+    }
     try {
       const payload = {
         receiptId: headerData.receiptId,
@@ -91,8 +112,8 @@ const ReceiptPage = () => {
         sourceId: headerData.sourceId,
         schemeId: headerData.schemeId,
         supplierId: headerData.supplierId,
-        receiptNo,
-        receiptDate
+        receiptNo: trimmedReceiptNo,
+        receiptDate: trimmedReceiptDate
       };
       const res = await api.saveReceiptHeader(payload);
       alert('Header saved successfully!');
@@ -103,13 +124,17 @@ const ReceiptPage = () => {
       }
     } catch (err) {
       console.error(err);
-      alert('Failed to save header');
+      alert(err.response?.data?.error || err.response?.data?.message || 'Failed to save header');
     }
   };
 
   const handleItemQtyChange = (index, val) => {
     const newItems = [...items];
-    newItems[index].receiptAbsQty = val === '' ? '' : parseInt(val, 10);
+    if (val === '') {
+      newItems[index].receiptAbsQty = '';
+    } else if (/^\d+$/.test(val)) {
+      newItems[index].receiptAbsQty = parseInt(val, 10);
+    }
     setItems(newItems);
   };
 
@@ -126,7 +151,7 @@ const ReceiptPage = () => {
       fetchBatches(headerData.receiptId);
     } catch (err) {
       console.error(err);
-      alert('Failed to save items');
+      alert(err.response?.data?.error || err.response?.data?.message || 'Failed to save items');
     } finally {
       setItemsSaving(false);
     }
@@ -142,21 +167,68 @@ const ReceiptPage = () => {
     }));
   };
 
+  const normalizeMonthYear = (value, label) => {
+    const raw = String(value || '').trim();
+    const match = raw.match(/^(\d{1,2})\s*[/-]\s*(\d{2}|\d{4})$/);
+    if (!match) {
+      return { error: `${label} must be in MM/YYYY format (e.g., 09/2025).` };
+    }
+    const month = parseInt(match[1], 10);
+    if (month < 1 || month > 12) {
+      return { error: `${label} has an invalid month (${match[1]}). Use 01 to 12.` };
+    }
+    let year = parseInt(match[2], 10);
+    if (match[2].length === 2) {
+      year += 2000;
+    }
+    if (year < 1900 || year > 2100) {
+      return { error: `${label} has an invalid year (${year}).` };
+    }
+    return {
+      month,
+      year,
+      formatted: `${String(month).padStart(2, '0')}/${year}`
+    };
+  };
+
   const handleSaveBatch = async (itemGroup) => {
     const form = newBatchForm[itemGroup.receiptItemId];
-    if (!form || !form.batchNo || !form.mfgDate || !form.expDate || !form.qty) {
+    const batchNo = String(form?.batchNo || '').trim();
+    const qtyStr = String(form?.qty ?? '').trim();
+    if (!form || !batchNo || !form.mfgDate || !form.expDate || !qtyStr) {
       alert('Please fill out Batch No, Mfg Date, Exp Date, and Quantity.');
       return;
     }
+    if (!/^\d+$/.test(qtyStr) || Number(qtyStr) <= 0) {
+      alert('Quantity must be a positive whole number.');
+      return;
+    }
+    const qty = parseInt(qtyStr, 10);
+
+    const mfg = normalizeMonthYear(form.mfgDate, 'Mfg Date');
+    if (mfg.error) {
+      alert(mfg.error);
+      return;
+    }
+    const exp = normalizeMonthYear(form.expDate, 'Exp Date');
+    if (exp.error) {
+      alert(exp.error);
+      return;
+    }
+    if (exp.year < mfg.year || (exp.year === mfg.year && exp.month < mfg.month)) {
+      alert('Exp Date cannot be earlier than Mfg Date.');
+      return;
+    }
+
     try {
       const payload = {
         receiptItemId: itemGroup.receiptItemId,
         itemId: itemGroup.itemId,
-        batchNo: form.batchNo,
-        stockLocation: form.stockLocation || '',
-        mfgDate: form.mfgDate,
-        expDate: form.expDate,
-        qty: parseInt(form.qty, 10)
+        batchNo,
+        stockLocation: String(form.stockLocation || '').trim(),
+        mfgDate: mfg.formatted,
+        expDate: exp.formatted,
+        qty
       };
       await api.saveReceiptBatch(headerData.receiptId, payload);
       alert('Batch saved successfully!');
@@ -164,7 +236,7 @@ const ReceiptPage = () => {
       fetchBatches(headerData.receiptId);
     } catch (err) {
       console.error(err);
-      alert('Failed to save batch');
+      alert(err.response?.data?.error || err.response?.data?.message || 'Failed to save batch');
     }
   };
 
@@ -176,7 +248,7 @@ const ReceiptPage = () => {
       fetchBatches(headerData.receiptId);
     } catch (err) {
       console.error(err);
-      alert('Failed to delete batch');
+      alert(err.response?.data?.error || err.response?.data?.message || 'Failed to delete batch');
     }
   };
 
@@ -393,7 +465,7 @@ const ReceiptPage = () => {
                                       type="number"
                                       min="0"
                                       disabled={headerData.status === 'C'}
-                                      value={item.receiptAbsQty || ''}
+                                      value={item.receiptAbsQty === '' || item.receiptAbsQty == null ? '' : item.receiptAbsQty}
                                       onChange={(e) => handleItemQtyChange(idx, e.target.value)}
                                       className="w-24 text-right border rounded px-2 py-1 text-sm focus:ring-1 focus:ring-indigo-500 outline-none disabled:bg-transparent disabled:border-none disabled:font-bold"
                                     />
@@ -452,9 +524,9 @@ const ReceiptPage = () => {
                               <table className="w-full text-left text-sm">
                                 <thead className="sticky top-0 z-10 shadow-xs bg-gray-50 text-gray-600 border-b">
                                   <tr>
-                                    <th className="p-2 font-medium w-32">Mfg Date</th>
-                                    <th className="p-2 font-medium w-32">Exp Date</th>
                                     <th className="p-2 font-medium">Batch No</th>
+                                    <th className="p-2 font-medium w-36">Mfg Date (MM/YYYY)</th>
+                                    <th className="p-2 font-medium w-36">Exp Date (MM/YYYY)</th>
                                     <th className="p-2 font-medium">Stock Location</th>
                                     <th className="p-2 font-medium text-right w-24">Qty</th>
                                     <th className="p-2 font-medium w-24 text-center">Action</th>
@@ -463,9 +535,9 @@ const ReceiptPage = () => {
                                 <tbody className="divide-y text-gray-700">
                                   {itemGroup.batches.map((batch, bIdx) => (
                                     <tr key={bIdx} className="hover:bg-gray-50">
+                                      <td className="p-2">{batch.batchNo}</td>
                                       <td className="p-2">{batch.mfgDate}</td>
                                       <td className="p-2">{batch.expDate}</td>
-                                      <td className="p-2">{batch.batchNo}</td>
                                       <td className="p-2">{batch.stockLocation}</td>
                                       <td className="p-2 text-right font-medium">{batch.qty}</td>
                                       <td className="p-2 text-center">
@@ -486,6 +558,15 @@ const ReceiptPage = () => {
                                       <td className="p-2">
                                         <input 
                                           type="text" 
+                                          placeholder="Batch No" 
+                                          value={form.batchNo || ''}
+                                          onChange={(e) => handleBatchFormChange(itemGroup.receiptItemId, 'batchNo', e.target.value)}
+                                          className="w-full border rounded px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-indigo-500"
+                                        />
+                                      </td>
+                                      <td className="p-2">
+                                        <input 
+                                          type="text" 
                                           placeholder="MM/YYYY" 
                                           value={form.mfgDate || ''}
                                           onChange={(e) => handleBatchFormChange(itemGroup.receiptItemId, 'mfgDate', e.target.value)}
@@ -498,15 +579,6 @@ const ReceiptPage = () => {
                                           placeholder="MM/YYYY" 
                                           value={form.expDate || ''}
                                           onChange={(e) => handleBatchFormChange(itemGroup.receiptItemId, 'expDate', e.target.value)}
-                                          className="w-full border rounded px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-indigo-500"
-                                        />
-                                      </td>
-                                      <td className="p-2">
-                                        <input 
-                                          type="text" 
-                                          placeholder="Batch No" 
-                                          value={form.batchNo || ''}
-                                          onChange={(e) => handleBatchFormChange(itemGroup.receiptItemId, 'batchNo', e.target.value)}
                                           className="w-full border rounded px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-indigo-500"
                                         />
                                       </td>

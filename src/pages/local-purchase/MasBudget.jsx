@@ -39,7 +39,7 @@ export default function MasBudget() {
         setBudgets(res.data);
       }
     } catch (error) {
-      toast.error('Failed to fetch budgets');
+      toast.error(error.response?.data?.message || error.response?.data?.error || 'Failed to fetch budgets');
     }
   };
 
@@ -51,7 +51,7 @@ export default function MasBudget() {
         setDetails(res.data);
       }
     } catch (error) {
-      toast.error('Failed to fetch budget details');
+      toast.error(error.response?.data?.message || error.response?.data?.error || 'Failed to fetch budget details');
     } finally {
       setLoading(false);
     }
@@ -72,11 +72,12 @@ export default function MasBudget() {
   const handleSaveFund = async () => {
     if (formData.lpBudgetId === '0') return toast.error('Please Select Fund Head');
     if (!formData.recvDate) return toast.error('Fund Received Date is required');
-    if (formData.recvFund && isNaN(formData.recvFund)) return toast.error('Received Fund must be a number');
+    const recvFundStr = String(formData.recvFund ?? '').trim();
+    if (recvFundStr !== '' && isNaN(Number(recvFundStr))) return toast.error('Received Fund must be a number');
 
     setFormLoading(true);
     try {
-      const res = await addBudgetDetail(formData);
+      const res = await addBudgetDetail({ ...formData, recvFund: recvFundStr });
       if (res.success) {
         toast.success(res.message);
         setShowAddForm(false);
@@ -189,7 +190,7 @@ export default function MasBudget() {
                           {item.headDetails}
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-center text-sm text-gray-500">
-                          ₹{item.recvFund}
+                          ₹{item.recvFund ?? 0}
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-center text-sm text-gray-500">
                           {item.recvDate}

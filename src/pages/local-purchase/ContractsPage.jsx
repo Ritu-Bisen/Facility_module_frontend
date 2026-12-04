@@ -34,7 +34,7 @@ export default function ContractsPage() {
     if (finYear && finYearsList.length > 0) {
       fetchContracts();
     }
-  }, [finYear]);
+  }, [finYear, finYearsList]);
 
   const fetchInitialData = async () => {
     try {
@@ -44,15 +44,18 @@ export default function ContractsPage() {
       if (years.length > 0) {
         const isArr = Array.isArray(years[0]);
         const currentStr = '2026-2027'; // default
-        const exists = years.find(y => (isArr ? y[1] : (y.SHACCYEAR || y.ACCYEAR)) === currentStr);
+        const exists = years.find(y => (isArr ? y[1] : (y.SHACCYEAR || y.ACCYEAR || y.shaccyear || y.accyear)) === currentStr);
         if (exists) {
-          setFinYear(isArr ? exists[0].toString() : (exists.ACCYRSETID || exists.accyrsetid).toString());
+          const idVal = isArr ? exists[0] : (exists.ACCYRSETID ?? exists.accyrsetid);
+          if (idVal != null) setFinYear(idVal.toString());
         } else {
-          setFinYear(isArr ? years[0][0].toString() : (years[0].ACCYRSETID || years[0].accyrsetid).toString());
+          const idVal = isArr ? years[0][0] : (years[0].ACCYRSETID ?? years[0].accyrsetid);
+          if (idVal != null) setFinYear(idVal.toString());
         }
       }
     } catch (error) {
       console.error('Failed to fetch fin years', error);
+      toast.error(error.response?.data?.message || error.response?.data?.error || 'Failed to load financial years');
     }
   };
 
@@ -63,7 +66,7 @@ export default function ContractsPage() {
       setContracts(res.data || []);
       setLoading(false);
     } catch (error) {
-      toast.error('Failed to fetch contracts');
+      toast.error(error.response?.data?.message || error.response?.data?.error || 'Failed to fetch contracts');
       setLoading(false);
     }
   };
@@ -109,7 +112,7 @@ export default function ContractsPage() {
                           );
                         })
                       ) : (
-                        <option value="2026-2027">2026-2027</option>
+                        <option value="542">2026-2027</option>
                       )}
                     </select>
                   </div>

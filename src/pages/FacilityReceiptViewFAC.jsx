@@ -135,15 +135,16 @@ export default function FacilityReceiptViewFAC() {
         }));
     };
 
-    const handleSaveItem = async (e, item) => {
+    const handleSaveItem = async (e, item, overrideReceiptQty = null) => {
         e.stopPropagation();
         const inputs = itemInputs[item.indentItemId];
+        const qtyToSave = overrideReceiptQty !== null ? overrideReceiptQty : inputs?.receiptQty;
 
         if (!inputs || inputs.stockLocation === '') {
             toast.error('Please select a Stock Location.');
             return;
         }
-        if (inputs.receiptQty === '' || Number(inputs.receiptQty) < 0) {
+        if (qtyToSave === '' || qtyToSave === undefined || Number(qtyToSave) < 0) {
             toast.error('Please enter a valid Receipt Quantity.');
             return;
         }
@@ -170,7 +171,7 @@ export default function FacilityReceiptViewFAC() {
             facReceiptItemId: item.facReceiptItemId || null,
             indentItemId: item.indentItemId,
             itemId: item.itemId,
-            receiptQty: Number(inputs.receiptQty),
+            receiptQty: Number(qtyToSave),
             stockLocation: Number(inputs.stockLocation),
             batches: batchesToSave || []
         };
@@ -422,6 +423,14 @@ export default function FacilityReceiptViewFAC() {
                                                             title="Save — assigns selected rack to all batches"
                                                         >
                                                             <PlusCircleIcon className="w-6 h-6" />
+                                                        </button>
+                                                    ) : header.status !== 'C' && Number(item.receiptQty) !== Number(item.whIssueQty) ? (
+                                                        <button
+                                                            onClick={(e) => handleSaveItem(e, item, item.whIssueQty)}
+                                                            className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-300 text-xs font-bold transition-colors"
+                                                            title={`Update saved Receipt Qty from ${item.receiptQty} to ${item.whIssueQty} (in Nos)`}
+                                                        >
+                                                            Update to {item.whIssueQty}
                                                         </button>
                                                     ) : (
                                                         <span className="text-emerald-700 font-bold text-xs uppercase tracking-wide">

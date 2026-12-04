@@ -40,6 +40,7 @@ export default function PoAgainstNocPage() {
       }
     } catch (err) {
       console.error('Failed to load item categories:', err);
+      toast.error(err.response?.data?.message || err.response?.data?.error || 'Failed to load item categories');
     }
   };
 
@@ -55,6 +56,10 @@ export default function PoAgainstNocPage() {
   const handleGenerate = async () => {
     if (!fromDate || !toDate) {
       toast.error('Please Select From & To NOC Date');
+      return;
+    }
+    if (fromDate > toDate) {
+      toast.error('From NOC Date cannot be after To NOC Date');
       return;
     }
 
@@ -76,11 +81,11 @@ export default function PoAgainstNocPage() {
         toast.success(`Loaded ${res.data.length} NOC records`);
       } else {
         setReportData([]);
-        toast.error('Failed to fetch report data');
+        toast.error(res?.message || res?.error || 'Failed to fetch report data');
       }
     } catch (err) {
       console.error('Generate PO Against NOC report error:', err);
-      toast.error('Error generating report');
+      toast.error(err.response?.data?.message || err.response?.data?.error || 'Error generating report');
     } finally {
       setLoading(false);
     }
@@ -270,7 +275,7 @@ export default function PoAgainstNocPage() {
                       </thead>
                       <tbody className="divide-y divide-slate-200 font-medium text-slate-800 bg-white">
                         {reportData.map((row, idx) => (
-                          <tr key={row.nocid || idx} className="divide-x divide-slate-100 hover:bg-slate-50 transition-colors">
+                          <tr key={`${row.nocid || 'row'}-${idx}`} className="divide-x divide-slate-100 hover:bg-slate-50 transition-colors">
                             <td className="px-3 py-2.5 text-center font-bold text-slate-400">{idx + 1}</td>
                             <td className="px-3 py-2.5 font-semibold text-slate-700">{row.categoryname}</td>
                             <td className="px-3 py-2.5 font-mono font-bold text-blue-700">{row.itemcode}</td>

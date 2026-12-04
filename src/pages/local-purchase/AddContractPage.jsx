@@ -87,7 +87,6 @@ export default function AddContractPage() {
       const years = finRes || [];
       setFinYearsList(years);
       if (id) {
-        setIsSaved(true);
         const headerData = await getContractById(id);
         if (headerData) {
           setFinYear(headerData.finYear || '');
@@ -96,16 +95,17 @@ export default function AddContractPage() {
           setContractNo(headerData.contractNo || '');
           setContractDate(headerData.contractDate || '');
           setContractStatus(headerData.status || 'IN');
+          setIsSaved(true);
         }
         await fetchItems(id);
       } else if (years.length > 0 && finYear === '542') {
-        const defaultId = years[0].id.toString();
-        setFinYear(defaultId);
+        const defaultId = years[0]?.id?.toString();
+        if (defaultId) setFinYear(defaultId);
       }
       // Fetch local items unconditionally
       await fetchLocalItems();
     } catch (error) {
-      toast.error('Failed to load form data');
+      toast.error(error.response?.data?.error || error.response?.data?.message || 'Failed to load form data');
       console.error(error);
     } finally {
       setIsLoading(false);
@@ -118,6 +118,7 @@ export default function AddContractPage() {
       setLocalItemsList(res || []);
     } catch (err) {
       console.error('Failed to fetch local items:', err);
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Failed to load local items');
     }
   };
 
@@ -131,14 +132,14 @@ export default function AddContractPage() {
       const res = await getContractItems(contractId);
       setItems(res || []);
     } catch (err) {
-      toast.error('Failed to fetch items');
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Failed to fetch items');
       console.error(err);
     }
   };
 
   const handleSave = async (e) => {
     e.preventDefault();
-    if (!contractNo || !contractDate || !supplier || !tenderNo) {
+    if (!finYear || !contractNo.trim() || !contractDate || !supplier || !tenderNo) {
       toast.error('Please fill all required fields');
       return;
     }
@@ -149,7 +150,7 @@ export default function AddContractPage() {
         finYear,
         supplier,
         tenderNo,
-        contractNo,
+        contractNo: contractNo.trim(),
         contractDate
       };
 
@@ -163,10 +164,12 @@ export default function AddContractPage() {
           toast.success('Contract created successfully');
           setIsSaved(true);
           navigate(`/local-purchase/contracts/edit/${res.contractId}`, { replace: true });
+        } else {
+          toast.error(res.error || res.message || 'Failed to create contract');
         }
       }
     } catch (error) {
-      toast.error('Failed to save contract');
+      toast.error(error.response?.data?.error || error.response?.data?.message || 'Failed to save contract');
       console.error(error);
     } finally {
       setIsSaving(false);
@@ -179,8 +182,12 @@ export default function AddContractPage() {
 
   const handleAddItem = async (e) => {
     e.preventDefault();
-    if (!newItem.lpItemId || !newItem.qty || !newItem.unitPrice) {
+    if (!newItem.lpItemId || newItem.qty === '' || newItem.unitPrice === '') {
       toast.error('Please fill all item fields');
+      return;
+    }
+    if (Number(newItem.qty) <= 0 || Number(newItem.unitPrice) < 0) {
+      toast.error('Quantity must be greater than 0 and Unit Price cannot be negative');
       return;
     }
     
@@ -197,7 +204,7 @@ export default function AddContractPage() {
       setShowItemForm(false);
       fetchItems(id);
     } catch (err) {
-      toast.error('Failed to add item');
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Failed to add item');
       console.error(err);
     }
   };
@@ -206,16 +213,20 @@ export default function AddContractPage() {
     setEditingItemId(item.id);
     setEditingItemData({
       manufacturer: item.manufacturer || '',
-      qty: item.qty || '',
-      basicRate: item.basicRate || '',
-      gst: item.gst || '',
-      unitPrice: item.unitPrice || ''
+      qty: item.qty ?? '',
+      basicRate: item.basicRate ?? '',
+      gst: item.gst ?? '',
+      unitPrice: item.unitPrice ?? ''
     });
   };
 
   const handleSaveEditItem = async (itemId) => {
-    if (!editingItemData.qty || !editingItemData.unitPrice) {
+    if (editingItemData.qty === '' || editingItemData.unitPrice === '') {
       toast.error('Please fill required item fields');
+      return;
+    }
+    if (Number(editingItemData.qty) <= 0 || Number(editingItemData.unitPrice) < 0) {
+      toast.error('Quantity must be greater than 0 and Unit Price cannot be negative');
       return;
     }
     try {
@@ -224,7 +235,7 @@ export default function AddContractPage() {
       setEditingItemId(null);
       fetchItems(id);
     } catch (err) {
-      toast.error('Failed to update item');
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Failed to update item');
       console.error(err);
     }
   };
@@ -240,7 +251,7 @@ export default function AddContractPage() {
       toast.success('Item deleted successfully');
       fetchItems(id);
     } catch (err) {
-      toast.error('Failed to delete item');
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Failed to delete item');
       console.error(err);
     }
   };
@@ -253,7 +264,7 @@ export default function AddContractPage() {
       setContractStatus('C');
       fetchDropdownData();
     } catch (err) {
-      toast.error('Failed to complete contract');
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Failed to complete contract');
       console.error(err);
     }
   };
@@ -265,7 +276,7 @@ export default function AddContractPage() {
       toast.success('Contract amendment initiated successfully');
       await fetchDropdownData();
     } catch (err) {
-      toast.error('Failed to initiate amendment');
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Failed to initiate amendment');
       console.error(err);
     }
   };
@@ -528,8 +539,8 @@ export default function AddContractPage() {
                                       .filter(item => item.mCategory === selectedCategory)
                                       .filter(item => 
                                         !inputValue || 
-                                        item.itemCode.toLowerCase().includes(inputValue.toLowerCase()) || 
-                                        item.name.toLowerCase().includes(inputValue.toLowerCase())
+                                        String(item.itemCode || '').toLowerCase().includes(inputValue.toLowerCase()) || 
+                                        String(item.name || '').toLowerCase().includes(inputValue.toLowerCase())
                                       )
                                       .slice(0, 100) // Limit to improve performance
                                       .map(item => ({ value: item.id, label: `${item.itemCode} - ${item.name}` }));
@@ -543,7 +554,7 @@ export default function AddContractPage() {
                                 value={newItem.lpItemId ? { 
                                   value: newItem.lpItemId, 
                                   label: (() => {
-                                    const selected = localItemsList.find(i => i.id.toString() === newItem.lpItemId);
+                                    const selected = localItemsList.find(i => i.id?.toString() === newItem.lpItemId);
                                     return selected ? `${selected.itemCode} - ${selected.name}` : '';
                                   })()
                                 } : null}
@@ -642,14 +653,14 @@ export default function AddContractPage() {
                                         </div>
                                         <div className="text-[11px] font-medium text-slate-800">
                                           {(() => {
-                                            const selected = localItemsList.find(i => i.id.toString() === newItem.lpItemId);
+                                            const selected = localItemsList.find(i => i.id?.toString() === newItem.lpItemId);
                                             return selected ? `${selected.itemCode} - ${selected.name}` : <span className="text-slate-400 italic">Select an item from above...</span>;
                                           })()}
                                         </div>
                                       </div>
                                       
                                       {(() => {
-                                        const selected = localItemsList.find(i => i.id.toString() === newItem.lpItemId);
+                                        const selected = localItemsList.find(i => i.id?.toString() === newItem.lpItemId);
                                         return selected ? (
                                           <div className="flex flex-wrap text-[9px] text-slate-500 mt-0.5 gap-x-2 px-6">
                                             <span><strong>Code:</strong> {selected.itemCode}</span>
@@ -728,7 +739,7 @@ export default function AddContractPage() {
                                     />
                                   </td>
                                   <td className="px-1 py-2 border-r border-slate-200 text-right font-medium text-slate-700 bg-slate-100/50">
-                                    {newItem.qty && newItem.unitPrice ? (parseFloat(newItem.qty) * parseFloat(newItem.unitPrice)).toFixed(2) : ''}
+                                    {newItem.qty !== '' && newItem.unitPrice !== '' ? (parseFloat(newItem.qty) * parseFloat(newItem.unitPrice)).toFixed(2) : ''}
                                   </td>
                                   <td className="px-1 py-2 border-r border-slate-200 text-center">
                                     <input type="checkbox" defaultChecked className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-3 h-3 mt-1" />
@@ -746,7 +757,7 @@ export default function AddContractPage() {
 
                               {/* Saved Items */}
                               {items.map((item, idx) => {
-                                const foundItem = localItemsList.find(i => i.id.toString() === item.lpItemId?.toString());
+                                const foundItem = localItemsList.find(i => i.id?.toString() === item.lpItemId?.toString());
                                 const displayName = foundItem ? `${foundItem.itemCode} - ${foundItem.name}` : item.lpItemId;
                                 const isEditing = editingItemId === item.id;
 
@@ -813,7 +824,7 @@ export default function AddContractPage() {
                                         />
                                       </td>
                                       <td className="px-1 py-2 border-r border-slate-200 text-right font-medium text-slate-700 bg-slate-100/50">
-                                        {editingItemData.qty && editingItemData.unitPrice ? (parseFloat(editingItemData.qty) * parseFloat(editingItemData.unitPrice)).toFixed(2) : ''}
+                                        {editingItemData.qty !== '' && editingItemData.unitPrice !== '' ? (parseFloat(editingItemData.qty) * parseFloat(editingItemData.unitPrice)).toFixed(2) : ''}
                                       </td>
                                       <td className="px-1 py-2 border-r border-slate-200 text-center">
                                         <input type="checkbox" checked readOnly className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-3 h-3" />
@@ -847,10 +858,10 @@ export default function AddContractPage() {
                                     <td className="px-1 py-2 border-r border-slate-200 text-slate-600 whitespace-pre-wrap break-words text-[10px]">{item.manufacturer || 'N/A'}</td>
                                     <td className="px-1 py-2 border-r border-slate-200 text-right">{item.qty}</td>
                                     <td className="px-1 py-2 border-r border-slate-200 text-right">₹{parseFloat(item.basicRate || 0).toFixed(2)}</td>
-                                    <td className="px-1 py-2 border-r border-slate-200 text-center">{item.gst ? `${item.gst}%` : '-'}</td>
+                                    <td className="px-1 py-2 border-r border-slate-200 text-center">{item.gst != null ? `${item.gst}%` : '-'}</td>
                                     <td className="px-1 py-2 border-r border-slate-200 text-right">₹{parseFloat(item.unitPrice || 0).toFixed(2)}</td>
                                     <td className="px-1 py-2 border-r border-slate-200 text-right font-medium text-slate-700 bg-slate-100/50">
-                                      {item.qty && item.unitPrice ? (parseFloat(item.qty) * parseFloat(item.unitPrice)).toFixed(2) : ''}
+                                      {item.qty != null && item.unitPrice != null ? (parseFloat(item.qty) * parseFloat(item.unitPrice)).toFixed(2) : ''}
                                     </td>
                                     <td className="px-1 py-2 border-r border-slate-200 text-center">
                                       <input type="checkbox" checked readOnly className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-3 h-3" />

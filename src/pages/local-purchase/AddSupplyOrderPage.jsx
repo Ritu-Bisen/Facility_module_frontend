@@ -169,7 +169,7 @@ export default function AddSupplyOrderPage() {
       loadOrderItems();
       toast.success('Item deleted successfully');
     } catch (err) {
-      toast.error('Failed to delete item');
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Failed to delete item');
       console.error('Failed to delete item:', err);
     }
   };
@@ -187,7 +187,7 @@ export default function AddSupplyOrderPage() {
         const data = await getContractItems(contract);
         setContractItems(data || []);
       } catch (err) {
-        toast.error('Failed to load contract items');
+        toast.error(err.response?.data?.error || err.response?.data?.message || 'Failed to load contract items');
       }
     }
   };
@@ -198,7 +198,7 @@ export default function AddSupplyOrderPage() {
     const val = item.itemId != null ? item.itemId.toString() : (item.lpItemId != null ? item.lpItemId.toString() : '');
     setNewItemId(val);
     setNewItemQty(item.orderQty?.toString() || '');
-    setNewItemNoc(item.nocDetail?.toString() || '');
+    setNewItemNoc(item.nocId != null ? item.nocId.toString() : '');
     setIsLocalItem(item.itemId == null);
     setNocBalance(null);
     
@@ -207,7 +207,7 @@ export default function AddSupplyOrderPage() {
         const data = await getContractItems(contract);
         setContractItems(data || []);
       } catch (err) {
-        toast.error('Failed to load contract items');
+        toast.error(err.response?.data?.error || err.response?.data?.message || 'Failed to load contract items');
       }
     }
   };
@@ -217,8 +217,17 @@ export default function AddSupplyOrderPage() {
       toast.error('Please fill required fields');
       return;
     }
-    if (nocBalance && parseFloat(newItemQty) > (nocBalance.balQyy || 0)) {
-      toast.error(`Order quantity cannot exceed Balance Qty (${nocBalance.balQyy})`);
+    const parsedQty = parseFloat(newItemQty);
+    if (isNaN(parsedQty) || parsedQty <= 0) {
+      toast.error('Order quantity must be greater than 0');
+      return;
+    }
+    if (nocBalance && parsedQty > Number(nocBalance.balQyy ?? 0)) {
+      toast.error(`Order quantity cannot exceed Balance Qty (${nocBalance.balQyy ?? 0})`);
+      return;
+    }
+    if (newItemNoc && !/^\d+$/.test(String(newItemNoc).trim())) {
+      toast.error('NOC ID must be a valid numeric ID');
       return;
     }
 
@@ -239,10 +248,10 @@ export default function AddSupplyOrderPage() {
         itemId: selectedItemData.itemId,
         lpItemId: selectedItemData.lpItemId,
         itemName: selectedItemData.itemName,
-        orderQty: parseFloat(newItemQty),
+        orderQty: parsedQty,
         unitPrice: selectedItemData.unitPrice || 0,
-        amount: (parseFloat(newItemQty) || 0) * (selectedItemData.unitPrice || 0),
-        nocDetail: selectedNoc ? selectedNoc.nocId : newItemNoc
+        amount: parsedQty * (selectedItemData.unitPrice || 0),
+        nocDetail: selectedNoc ? selectedNoc.nocId : (newItemNoc || null)
       };
       
       if (editingItemId) {
@@ -258,7 +267,7 @@ export default function AddSupplyOrderPage() {
       loadOrderItems();
     } catch (error) {
       console.error('Failed to save item', error);
-      toast.error(editingItemId ? 'Failed to update item' : 'Failed to add item');
+      toast.error(error.response?.data?.error || error.response?.data?.message || (editingItemId ? 'Failed to update item' : 'Failed to add item'));
     } finally {
       setIsSavingItem(false);
     }
@@ -294,7 +303,7 @@ export default function AddSupplyOrderPage() {
       setSoNoData(data);
       toast.success('Supply Order number generated');
     } catch (err) {
-      toast.error('Failed to generate supply order number');
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Failed to generate supply order number');
       console.error(err);
     }
   };
@@ -315,7 +324,7 @@ export default function AddSupplyOrderPage() {
       toast.success('Supply Order completed successfully');
       navigate('/local-purchase/supply-orders');
     } catch (error) {
-      toast.error('Failed to complete Supply Order');
+      toast.error(error.response?.data?.message || error.response?.data?.error || 'Failed to complete Supply Order');
       console.error(error);
     } finally {
       setIsCompleting(false);
@@ -333,13 +342,13 @@ export default function AddSupplyOrderPage() {
       }
     } catch (err) {
       console.error('Error generating PDF:', err);
-      toast.error('Failed to generate PDF');
+      toast.error(err.response?.data?.message || err.response?.data?.error || 'Failed to generate PDF');
     }
   };
 
   // Fetch NOC details when item changes
   useEffect(() => {
-    if (newItemId && isAddingItem) {
+    if (newItemId && (isAddingItem || editingItemId)) {
       const fetchNocs = async () => {
         try {
           const res = await getNocDetailsApi(newItemId);
@@ -353,13 +362,15 @@ export default function AddSupplyOrderPage() {
     } else {
       setNocList([]);
     }
-    setNewItemNoc('');
+    if (!editingItemId) {
+      setNewItemNoc('');
+    }
     setNocBalance(null);
-  }, [newItemId, isAddingItem]);
+  }, [newItemId, isAddingItem, editingItemId]);
 
   // Fetch NOC balance when noc changes
   useEffect(() => {
-    if (newItemNoc && newItemId && isAddingItem) {
+    if (newItemNoc && newItemId && (isAddingItem || editingItemId)) {
       const fetchBalance = async () => {
         try {
           const res = await getNocBalanceApi(newItemNoc, newItemId);
@@ -373,7 +384,7 @@ export default function AddSupplyOrderPage() {
     } else {
       setNocBalance(null);
     }
-  }, [newItemNoc, newItemId, isAddingItem]);
+  }, [newItemNoc, newItemId, isAddingItem, editingItemId]);
 
   const handleDeletePO = async () => {
     if (!id) return;
@@ -384,7 +395,7 @@ export default function AddSupplyOrderPage() {
       toast.success('Supply order deleted successfully');
       navigate('/local-purchase/supply-orders');
     } catch (error) {
-      toast.error('Failed to delete supply order');
+      toast.error(error.response?.data?.message || error.response?.data?.error || 'Failed to delete supply order');
       console.error(error);
     }
   };
@@ -399,7 +410,7 @@ export default function AddSupplyOrderPage() {
       // Refresh the page
       window.location.reload();
     } catch (error) {
-      toast.error('Failed to amend supply order');
+      toast.error(error.response?.data?.message || error.response?.data?.error || 'Failed to amend supply order');
       console.error(error);
     }
   };
@@ -412,13 +423,14 @@ export default function AddSupplyOrderPage() {
     }
     
     try {
+      const fallbackDate = new Date().toISOString().split('T')[0].split('-').reverse().join('-');
       const payload = {
         poNoId: id || 0,
         accYrSetId: finYear,
         lpSupplierId: supplier,
         contractId: contract,
         poNo: soNoData.soNo,
-        poDate: new Date().toISOString().split('T')[0].split('-').reverse().join('-'),
+        poDate: (id && soDate && /^\d{2}-\d{2}-\d{4}$/.test(soDate)) ? soDate : fallbackDate,
         categoryId: fund,
         lpBudgetId: fund,
         budgetId: fund,
@@ -435,9 +447,11 @@ export default function AddSupplyOrderPage() {
         if (!id) {
           navigate(`/local-purchase/supply-orders/edit/${res.poNoId}`, { replace: true });
         }
+      } else {
+        toast.error(res.error || res.message || 'Failed to save header');
       }
     } catch (err) {
-      toast.error('Failed to save header');
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Failed to save header');
       console.error(err);
     }
   };
@@ -497,9 +511,10 @@ export default function AddSupplyOrderPage() {
             value={newItemQty}
             onChange={(e) => {
               const val = e.target.value;
-              if (val && nocBalance && parseFloat(val) > (nocBalance.balQyy || 0)) {
-                window.alert(`Order quantity cannot exceed Balance Qty (${nocBalance.balQyy})`);
-                setNewItemQty(nocBalance.balQyy.toString());
+              const bal = Number(nocBalance?.balQyy ?? 0);
+              if (val && nocBalance && parseFloat(val) > bal) {
+                window.alert(`Order quantity cannot exceed Balance Qty (${bal})`);
+                setNewItemQty(String(bal));
               } else {
                 setNewItemQty(val);
               }
@@ -536,7 +551,7 @@ export default function AddSupplyOrderPage() {
           )}
           {nocBalance && (
             <div className="mt-1 text-xs text-blue-700 bg-blue-50 p-1 rounded font-medium">
-              Appr: {nocBalance.approvedqty} | PO: {nocBalance.poqty} | Bal: <span className={nocBalance.balQyy < parseFloat(newItemQty || 0) ? "text-red-600 font-bold" : "text-green-600"}>{nocBalance.balQyy}</span>
+              Appr: {nocBalance.approvedqty ?? 0} | PO: {nocBalance.poqty ?? 0} | Bal: <span className={Number(nocBalance.balQyy ?? 0) < parseFloat(newItemQty || 0) ? "text-red-600 font-bold" : "text-green-600"}>{nocBalance.balQyy ?? 0}</span>
             </div>
           )}
         </td>

@@ -80,6 +80,7 @@ const TenderEntryPage = () => {
       }
     } catch (err) {
       console.error('Error fetching fin years', err);
+      alert(err.response?.data?.error || err.response?.data?.message || 'Failed to load financial years');
       setIsLoading(false);
     }
   };
@@ -91,6 +92,7 @@ const TenderEntryPage = () => {
       setTenders(data);
     } catch (err) {
       console.error('Error fetching tenders list', err);
+      alert(err.response?.data?.error || err.response?.data?.message || 'Failed to fetch tenders list');
     } finally {
       setIsLoading(false);
     }
@@ -129,15 +131,23 @@ const TenderEntryPage = () => {
 
   const handleSave = async () => {
     try {
-      if (!editFormData.tenderNo || !editFormData.tenderDetails || !editFormData.tenderDate) {
+      const tenderNo = String(editFormData.tenderNo || '').trim();
+      const tenderDetails = String(editFormData.tenderDetails || '').trim();
+      if (!tenderNo || !tenderDetails || !editFormData.tenderDate || !editFormData.accyrsetid) {
         alert('Please fill out all required fields.');
         return;
       }
 
+      const payload = {
+        ...editFormData,
+        tenderNo,
+        tenderDetails
+      };
+
       if (isAdding) {
-        await createTender(editFormData);
+        await createTender(payload);
       } else {
-        await updateTender(editingId, editFormData);
+        await updateTender(editingId, payload);
       }
       
       setIsAdding(false);
@@ -145,7 +155,7 @@ const TenderEntryPage = () => {
       fetchTenders();
     } catch (err) {
       console.error('Error saving tender', err);
-      alert('Failed to save tender');
+      alert(err.response?.data?.error || err.response?.data?.message || 'Failed to save tender');
     }
   };
 
@@ -156,7 +166,7 @@ const TenderEntryPage = () => {
         fetchTenders();
       } catch (err) {
         console.error('Error deleting tender', err);
-        alert('Failed to delete tender');
+        alert(err.response?.data?.error || err.response?.data?.message || 'Failed to delete tender');
       }
     }
   };
@@ -231,13 +241,13 @@ const TenderEntryPage = () => {
                     
                     {isLoading ? (
                       <tr>
-                        <td colSpan="7" className="px-2 py-12 text-center">
+                        <td colSpan="8" className="px-2 py-12 text-center">
                           <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
                         </td>
                       </tr>
                     ) : tenders.length === 0 && !isAdding ? (
                       <tr>
-                        <td colSpan="7" className="px-2 py-12 text-center">
+                        <td colSpan="8" className="px-2 py-12 text-center">
                           <div className="text-slate-400 mb-2">
                             <svg className="mx-auto h-12 w-12 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />

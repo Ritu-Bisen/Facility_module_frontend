@@ -34,7 +34,7 @@ const ReceiptsFromSupplierPage = () => {
       generateMrcPdf(mrcData);
     } catch (err) {
       console.error('Error generating MRC PDF:', err);
-      alert('Failed to generate MRC PDF: ' + (err.response?.data?.error || err.message));
+      alert('Failed to generate MRC PDF: ' + (err.response?.data?.message || err.response?.data?.error || err.message));
     } finally {
       setDownloadingMrcId(null);
     }
@@ -59,6 +59,7 @@ const ReceiptsFromSupplierPage = () => {
       }
     } catch (err) {
       console.error('Failed to load financial years:', err);
+      alert(err.response?.data?.error || err.response?.data?.message || 'Failed to load financial years');
     }
   };
 
@@ -69,6 +70,7 @@ const ReceiptsFromSupplierPage = () => {
       setSupplyOrders(response || []);
     } catch (err) {
       console.error('Failed to load supplier receipts:', err);
+      alert(err.response?.data?.error || err.response?.data?.message || 'Failed to load supplier receipts');
       setSupplyOrders([]);
     } finally {
       setIsLoading(false);

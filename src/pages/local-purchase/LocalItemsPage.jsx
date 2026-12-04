@@ -58,7 +58,7 @@ const LocalItemsPage = () => {
       setEdlItems(edls);
     } catch (error) {
       console.error("Failed to load initial data", error);
-      showMessage("Failed to load reference data", "error");
+      showMessage(error.response?.data?.error || error.response?.data?.message || "Failed to load reference data", "error");
     }
   };
 
@@ -69,7 +69,7 @@ const LocalItemsPage = () => {
       setLocalItems(items);
     } catch (error) {
       console.error("Failed to fetch local items", error);
-      showMessage("Failed to load local items", "error");
+      showMessage(error.response?.data?.error || error.response?.data?.message || "Failed to load local items", "error");
     } finally {
       setIsLoading(false);
     }
@@ -114,7 +114,7 @@ const LocalItemsPage = () => {
       }
     } catch (error) {
       console.error("Failed to fetch EDL details", error);
-      showMessage("Failed to fetch EDL details", "error");
+      showMessage(error.response?.data?.error || error.response?.data?.message || "Failed to fetch EDL details", "error");
     }
   };
 
@@ -149,12 +149,24 @@ const LocalItemsPage = () => {
       showMessage("Deleted successfully", "success");
       fetchLocalItems();
     } catch (error) {
-      showMessage(error.response?.data?.error || "Failed to delete item", "error");
+      showMessage(error.response?.data?.error || error.response?.data?.message || "Failed to delete item", "error");
     }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (formData.isEdl === 'EDL' && !String(formData.edlItemCode || '').trim()) {
+      showMessage("Please select an EDL Drug", "error");
+      return;
+    }
+    if (!String(formData.itemName || '').trim()) {
+      showMessage("Item Name / Description is required", "error");
+      return;
+    }
+    if (!formData.categoryId) {
+      showMessage("Category is required", "error");
+      return;
+    }
     setIsSaving(true);
     try {
       await localItemsApi.saveLocalItem(formData);
@@ -163,7 +175,7 @@ const LocalItemsPage = () => {
       setActiveTab('list');
       fetchLocalItems();
     } catch (error) {
-      showMessage(error.response?.data?.error || "Failed to save item", "error");
+      showMessage(error.response?.data?.error || error.response?.data?.message || "Failed to save item", "error");
     } finally {
       setIsSaving(false);
     }
