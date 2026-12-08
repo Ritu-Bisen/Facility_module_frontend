@@ -31,6 +31,11 @@ const toDisplayDate = (val) => {
   return m ? `${m[3]}-${m[2]}-${m[1]}` : s;
 };
 
+const formatRate = (val) => {
+  const num = Number(val) || 0;
+  return Math.round(num * 100) !== num * 100 ? String(num) : num.toFixed(2);
+};
+
 const EMPTY_CATEGORY_DATA = {
   bmoCurrentStock: 0,
   bmoConsumeQty: 0,
@@ -97,6 +102,13 @@ export default function CmhoApprovalPage() {
   // Summary Report State (SummaryCMHOApprovalReport.aspx)
   const [summaryReportList, setSummaryReportList] = useState([]);
   const [loadingSummary, setLoadingSummary] = useState(false);
+
+  const totalSummaryApprovedValue = useMemo(() => {
+    return summaryReportList.reduce(
+      (sum, row) => sum + (Number(row.cmhoApprovedQty) || 0) * (Number(row.rate) || 0),
+      0
+    );
+  }, [summaryReportList]);
 
   // Effective IDs
   const facilityId = useMemo(() => {
@@ -301,9 +313,12 @@ export default function CmhoApprovalPage() {
   }, [viewMode, selectedFinYear, fetchDrugs, fetchDispatchDetails, fetchSummaryReport]);
 
   // Handle open approval details (CMHOApproval.aspx)
-  const openApprovalDetails = (finYearOverride) => {
+  const openApprovalDetails = (finYearOverride, isCompletedRow) => {
     if (finYearOverride) {
       setSelectedFinYear(String(finYearOverride));
+    }
+    if (typeof isCompletedRow === 'boolean') {
+      setIsFrozen(isCompletedRow);
     }
     setStatusMsg({ text: '', isError: false });
     setViewMode('approvalDetails');
@@ -317,7 +332,7 @@ export default function CmhoApprovalPage() {
     setViewMode('summaryReport');
   };
 
-  const buildApprovalRow = useCallback((itemId, itemCode, itemName, strength, categoryData) => {
+  const buildApprovalRow = useCallback((itemId, itemCode, itemName, strength, rate, categoryData) => {
     const cat = categoryData || { ...EMPTY_CATEGORY_DATA };
     const totalSum =
       (Number(cat.bmoApr) || 0) +
@@ -332,6 +347,7 @@ export default function CmhoApprovalPage() {
       itemCode: itemCode || '',
       itemName: itemName || '',
       strength: strength || '',
+      rate: Number(rate ?? cat.rate ?? 0) || 0,
       categoryData: cat,
       approvedQtyInput: Number(cat.cmhoApprovedQty) > 0 ? String(cat.cmhoApprovedQty) : String(totalSum),
       remarksInput: cat.remarks ?? ''
@@ -349,7 +365,7 @@ export default function CmhoApprovalPage() {
         });
         if (res.data?.success && Array.isArray(res.data.data)) {
           const rows = res.data.data.map(r =>
-            buildApprovalRow(r.itemId, r.itemCode, r.itemName, r.strength, r.categoryData)
+            buildApprovalRow(r.itemId, r.itemCode, r.itemName, r.strength, r.rate ?? r.categoryData?.rate ?? 0, r.categoryData)
           );
           setApprovalRows(rows);
         } else {
@@ -368,6 +384,7 @@ export default function CmhoApprovalPage() {
               itemMeta?.itemCode || drugMeta?.itemCode || '',
               itemMeta?.itemName || drugMeta?.itemName || '',
               itemMeta?.strength || drugMeta?.strength || '',
+              itemMeta?.rate ?? res.data.data.categoryData?.rate ?? drugMeta?.rate ?? 0,
               res.data.data.categoryData
             )
           ]);
@@ -378,6 +395,7 @@ export default function CmhoApprovalPage() {
               drugMeta?.itemCode || '',
               drugMeta?.itemName || '',
               drugMeta?.strength || '',
+              drugMeta?.rate ?? 0,
               { ...EMPTY_CATEGORY_DATA }
             )
           ]);
@@ -673,7 +691,7 @@ export default function CmhoApprovalPage() {
                               <td className="py-2.5 px-4 whitespace-nowrap">
                                 {row.status === 'Completed' || row.status === 'C' ? (
                                   <button
-                                    onClick={() => openApprovalDetails(row.accYrSetId)}
+                                    onClick={() => openApprovalDetails(row.accYrSetId, true)}
                                     className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition cursor-pointer"
                                     title="Click to view approved indents"
                                   >
@@ -681,7 +699,7 @@ export default function CmhoApprovalPage() {
                                   </button>
                                 ) : (
                                   <button
-                                    onClick={() => openApprovalDetails(row.accYrSetId)}
+                                    onClick={() => openApprovalDetails(row.accYrSetId, false)}
                                     className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition cursor-pointer"
                                     title="Click to review and approve forwarded indents"
                                   >
@@ -841,8 +859,9 @@ export default function CmhoApprovalPage() {
                         type="text"
                         value={dispatchNo}
                         onChange={(e) => setDispatchNo(e.target.value)}
+                        disabled={isFrozen}
                         placeholder="Enter Dispatch No."
-                        className="w-36 px-2.5 py-1 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-800"
+                        className="w-36 px-2.5 py-1 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-800 disabled:bg-slate-100 disabled:text-slate-600 disabled:cursor-not-allowed"
                       />
                     </div>
 
@@ -855,19 +874,22 @@ export default function CmhoApprovalPage() {
                         type="date"
                         value={dispatchDate}
                         onChange={(e) => setDispatchDate(e.target.value)}
-                        className="w-36 px-2.5 py-1 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-800"
+                        disabled={isFrozen}
+                        className="w-36 px-2.5 py-1 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-800 disabled:bg-slate-100 disabled:text-slate-600 disabled:cursor-not-allowed"
                       />
                     </div>
 
                     {/* Save Dispatch & Freeze Buttons */}
                     <div className="flex items-center gap-2">
-                      <button
-                        onClick={handleSaveDispatch}
-                        disabled={savingDispatch}
-                        className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                      >
-                        {savingDispatch ? 'Saving...' : 'Save Dispatch'}
-                      </button>
+                      {!isFrozen && (
+                        <button
+                          onClick={handleSaveDispatch}
+                          disabled={savingDispatch}
+                          className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                        >
+                          {savingDispatch ? 'Saving...' : 'Save Dispatch'}
+                        </button>
+                      )}
 
                       <button
                         onClick={handleFreeze}
@@ -904,8 +926,12 @@ export default function CmhoApprovalPage() {
                   <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
                       <span>
-                        Showing <strong className="text-slate-900">{approvalRows.length}</strong> item(s) •{' '}
-                        <strong className="text-blue-700">{selectedRowIds.size}</strong> selected
+                        Showing <strong className="text-slate-900">{approvalRows.length}</strong> item(s)
+                        {!isFrozen && (
+                          <>
+                            {' '}• <strong className="text-blue-700">{selectedRowIds.size}</strong> selected
+                          </>
+                        )}
                       </span>
                       <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-slate-600">
                         <span className="w-3 h-3 rounded-xs bg-green-200 border border-green-400 inline-block"></span>
@@ -916,37 +942,42 @@ export default function CmhoApprovalPage() {
                         Pending
                       </span>
                     </div>
-                    <button
-                      onClick={handleBulkSaveSelected}
-                      disabled={savingBulk || selectedRowIds.size === 0}
-                      className={`px-4 py-1.5 rounded-lg text-xs font-semibold shadow-xs transition ${
-                        selectedRowIds.size > 0
-                          ? 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer'
-                          : 'bg-slate-200 text-slate-500 cursor-not-allowed'
-                      }`}
-                    >
-                      {savingBulk ? 'Saving Selected...' : `Save Selected (${selectedRowIds.size})`}
-                    </button>
+                    {!isFrozen && (
+                      <button
+                        onClick={handleBulkSaveSelected}
+                        disabled={savingBulk || selectedRowIds.size === 0}
+                        className={`px-4 py-1.5 rounded-lg text-xs font-semibold shadow-xs transition ${
+                          selectedRowIds.size > 0
+                            ? 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer'
+                            : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                        }`}
+                      >
+                        {savingBulk ? 'Saving Selected...' : `Save Selected (${selectedRowIds.size})`}
+                      </button>
+                    )}
                   </div>
 
                   <div className="w-full overflow-x-auto">
                     <table className="w-full text-[11px] text-center border-collapse">
                       <thead>
                         <tr className="bg-[#0f172a] text-white font-semibold">
-                          <th className="py-2.5 px-2 border border-slate-700" style={{ width: '38px' }}>
-                            <input
-                              type="checkbox"
-                              checked={allRowsChecked}
-                              onChange={toggleSelectAllRows}
-                              disabled={approvalRows.length === 0}
-                              title="Select / Deselect All"
-                              className="cursor-pointer accent-blue-500 w-3.5 h-3.5"
-                            />
-                          </th>
+                          {!isFrozen && (
+                            <th className="py-2.5 px-2 border border-slate-700" style={{ width: '38px' }}>
+                              <input
+                                type="checkbox"
+                                checked={allRowsChecked}
+                                onChange={toggleSelectAllRows}
+                                disabled={approvalRows.length === 0}
+                                title="Select / Deselect All"
+                                className="cursor-pointer accent-blue-500 w-3.5 h-3.5"
+                              />
+                            </th>
+                          )}
                           <th className="py-2.5 px-2 border border-slate-700" style={{ width: '40px' }}>Sl. No.</th>
                           <th className="py-2.5 px-2.5 border border-slate-700 whitespace-nowrap">Item Code</th>
                           <th className="py-2.5 px-2.5 border border-slate-700 whitespace-nowrap text-left">Item Name</th>
                           <th className="py-2.5 px-2.5 border border-slate-700 whitespace-nowrap text-left">Strength</th>
+                          <th className="py-2.5 px-2.5 border border-slate-700 whitespace-nowrap">Rate</th>
                           <th className="py-2.5 px-2 border border-slate-700">CHC Current Stock</th>
                           <th className="py-2.5 px-2 border border-slate-700">CHC Estimated Consumption Qty</th>
                           <th className="py-2.5 px-2 border border-slate-700">CHC Approved Qty</th>
@@ -966,22 +997,24 @@ export default function CmhoApprovalPage() {
                           <th className="py-2.5 px-2 border border-slate-700">UHWC Estimated Consumption Qty</th>
                           <th className="py-2.5 px-2 border border-slate-700">UHWC Indent Qty</th>
                           <th className="py-2.5 px-3 border border-slate-700 bg-blue-950">CMHO Approved Qty</th>
-                          <th className="py-2.5 px-3 border border-slate-700 bg-blue-950">CMHO Remarks</th>
-                          <th className="py-2.5 px-2 border border-slate-700" style={{ width: '54px' }}>Actions</th>
+                          <th className="py-2.5 px-3 border border-slate-700 bg-blue-950 whitespace-nowrap">CMHO Approved Value</th>
+                          {!isFrozen && (
+                            <th className="py-2.5 px-2 border border-slate-700" style={{ width: '54px' }}>Actions</th>
+                          )}
                         </tr>
                       </thead>
 
                       <tbody className="divide-y divide-slate-200">
                         {loadingItemData ? (
                           <tr>
-                            <td colSpan={26} className="py-10 text-center text-slate-500 bg-white">
+                            <td colSpan={isFrozen ? 25 : 27} className="py-10 text-center text-slate-500 bg-white">
                               <ArrowPathIcon className="w-5 h-5 animate-spin mx-auto text-blue-600 mb-1.5" />
                               Loading...
                             </td>
                           </tr>
                         ) : approvalRows.length === 0 ? (
                           <tr>
-                            <td colSpan={26} className="py-8 text-center text-slate-500 bg-white">
+                            <td colSpan={isFrozen ? 25 : 27} className="py-8 text-center text-slate-500 bg-white">
                               No Item found
                             </td>
                           </tr>
@@ -990,7 +1023,7 @@ export default function CmhoApprovalPage() {
                             const cat = row.categoryData || EMPTY_CATEGORY_DATA;
                             const isApproved = Number(cat.cmhoApprovedQty) > 0;
                             const isRowSaving = savingRowId === row.itemId;
-                            const isChecked = selectedRowIds.has(row.itemId);
+                            const isChecked = !isFrozen && selectedRowIds.has(row.itemId);
 
                             return (
                               <tr
@@ -1001,14 +1034,16 @@ export default function CmhoApprovalPage() {
                                     : 'bg-red-100 hover:bg-red-200/80'
                                 } ${isChecked ? 'ring-2 ring-inset ring-blue-600' : ''}`}
                               >
-                                <td className="py-1.5 px-2 border border-slate-200">
-                                  <input
-                                    type="checkbox"
-                                    checked={isChecked}
-                                    onChange={() => toggleRowSelection(row.itemId)}
-                                    className="cursor-pointer accent-blue-600 w-3.5 h-3.5"
-                                  />
-                                </td>
+                                {!isFrozen && (
+                                  <td className="py-1.5 px-2 border border-slate-200">
+                                    <input
+                                      type="checkbox"
+                                      checked={isChecked}
+                                      onChange={() => toggleRowSelection(row.itemId)}
+                                      className="cursor-pointer accent-blue-600 w-3.5 h-3.5"
+                                    />
+                                  </td>
+                                )}
                                 <td className="py-1.5 px-2 border border-slate-200 font-medium text-slate-600">{idx + 1}</td>
                                 <td className="py-1.5 px-2.5 border border-slate-200 whitespace-nowrap font-mono font-bold text-blue-800" title={row.itemName}>
                                   {row.itemCode || '-'}
@@ -1018,6 +1053,9 @@ export default function CmhoApprovalPage() {
                                 </td>
                                 <td className="py-1.5 px-2.5 border border-slate-200 whitespace-nowrap text-left text-slate-700">
                                   {row.strength || '-'}
+                                </td>
+                                <td className="py-1.5 px-2.5 border border-slate-200 whitespace-nowrap font-medium text-slate-800">
+                                  {formatRate(row.rate)}
                                 </td>
                                 <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">{cat.bmoCurrentStock || 0}</td>
                                 <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">{cat.bmoConsumeQty || 0}</td>
@@ -1037,38 +1075,39 @@ export default function CmhoApprovalPage() {
                                 <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">{cat.uhwcCurrentStock || 0}</td>
                                 <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">{cat.uhwcConsumeQty || 0}</td>
                                 <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap font-semibold">{cat.uhwcApr || 0}</td>
-                                <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    value={row.approvedQtyInput}
-                                    onChange={(e) => updateRowField(row.itemId, 'approvedQtyInput', e.target.value)}
-                                    className="w-24 px-2 py-1 text-xs text-slate-900 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-left font-medium"
-                                  />
+                                <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap font-semibold">
+                                  {isFrozen ? (
+                                    <span className="text-slate-900">{row.approvedQtyInput || 0}</span>
+                                  ) : (
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      value={row.approvedQtyInput}
+                                      onChange={(e) => updateRowField(row.itemId, 'approvedQtyInput', e.target.value)}
+                                      className="w-24 px-2 py-1 text-xs text-slate-900 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-left font-medium"
+                                    />
+                                  )}
                                 </td>
-                                <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">
-                                  <input
-                                    type="text"
-                                    value={row.remarksInput}
-                                    onChange={(e) => updateRowField(row.itemId, 'remarksInput', e.target.value)}
-                                    className="w-32 px-2 py-1 text-xs text-slate-900 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-left"
-                                  />
+                                <td className="py-1.5 px-2.5 border border-slate-200 whitespace-nowrap font-semibold text-slate-900">
+                                  {((Number(row.approvedQtyInput) || 0) * (Number(row.rate) || 0)).toFixed(2)}
                                 </td>
-                                <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">
-                                  <button
-                                    onClick={() => handleApproveSingleRow(row)}
-                                    disabled={isRowSaving || savingBulk}
-                                    className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition cursor-pointer disabled:opacity-50"
-                                    title="Approve / Save entered quantity"
-                                    aria-label="Approve"
-                                  >
-                                    {isRowSaving ? (
-                                      <ArrowPathIcon className="w-3.5 h-3.5 animate-spin" />
-                                    ) : (
-                                      <PlusIcon className="w-4 h-4 stroke-[2.5]" />
-                                    )}
-                                  </button>
-                                </td>
+                                {!isFrozen && (
+                                  <td className="py-1.5 px-2 border border-slate-200 whitespace-nowrap">
+                                    <button
+                                      onClick={() => handleApproveSingleRow(row)}
+                                      disabled={isRowSaving || savingBulk}
+                                      className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition cursor-pointer disabled:opacity-50"
+                                      title="Approve / Save entered quantity"
+                                      aria-label="Approve"
+                                    >
+                                      {isRowSaving ? (
+                                        <ArrowPathIcon className="w-3.5 h-3.5 animate-spin" />
+                                      ) : (
+                                        <PlusIcon className="w-4 h-4 stroke-[2.5]" />
+                                      )}
+                                    </button>
+                                  </td>
+                                )}
                               </tr>
                             );
                           })
@@ -1119,38 +1158,59 @@ export default function CmhoApprovalPage() {
                       <ArrowPathIcon className="w-5 h-5 animate-spin mx-auto text-blue-600" />
                     </div>
                   ) : (
-                    <table className="w-full text-xs text-left border-collapse border border-slate-300">
-                      <thead>
-                        <tr className="bg-[#0f172a] text-white font-semibold border-b border-slate-700 text-center">
-                          <th className="p-2 border border-slate-700">Sl. No.</th>
-                          <th className="p-2 border border-slate-700">Item Code</th>
-                          <th className="p-2 border border-slate-700 text-left">Item Name</th>
-                          <th className="p-2 border border-slate-700">CHC Approved</th>
-                          <th className="p-2 border border-slate-700">UPHC Indent</th>
-                          <th className="p-2 border border-slate-700">DH Indent</th>
-                          <th className="p-2 border border-slate-700">CMHO Indent</th>
-                          <th className="p-2 border border-slate-700">CH Indent</th>
-                          <th className="p-2 border border-slate-700">UHWC Indent</th>
-                          <th className="p-2 border border-slate-700 bg-blue-900">CMHO Approved</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {summaryReportList.map((row, idx) => (
-                          <tr key={idx} className="border-b border-slate-200 text-center hover:bg-blue-50/50">
-                            <td className="p-1.5 border border-slate-200">{idx + 1}</td>
-                            <td className="p-1.5 border border-slate-200 font-bold text-blue-700">{row.itemCode}</td>
-                            <td className="p-1.5 border border-slate-200 text-left font-medium">{row.itemName}</td>
-                            <td className="p-1.5 border border-slate-200">{row.bmoApr}</td>
-                            <td className="p-1.5 border border-slate-200">{row.uphcApr}</td>
-                            <td className="p-1.5 border border-slate-200">{row.dhsApr}</td>
-                            <td className="p-1.5 border border-slate-200">{row.cmhoApr}</td>
-                            <td className="p-1.5 border border-slate-200">{row.chApr}</td>
-                            <td className="p-1.5 border border-slate-200">{row.uhwcApr}</td>
-                            <td className="p-1.5 border border-slate-200 font-bold text-blue-800 bg-blue-50">{row.cmhoApprovedQty}</td>
+                    <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] border border-slate-300 rounded-lg print:max-h-none print:overflow-visible print:border-none">
+                      <table className="w-full text-xs text-left border-collapse">
+                        <thead className="sticky top-0 z-10 bg-[#0f172a] text-white shadow-xs print:static">
+                          <tr className="bg-[#0f172a] text-white font-semibold border-b border-slate-700 text-center">
+                            <th className="p-2 border border-slate-700 bg-[#0f172a]">Sl. No.</th>
+                            <th className="p-2 border border-slate-700 bg-[#0f172a]">Item Code</th>
+                            <th className="p-2 border border-slate-700 bg-[#0f172a] text-left">Item Name</th>
+                            <th className="p-2 border border-slate-700 bg-[#0f172a]">Rate</th>
+                            <th className="p-2 border border-slate-700 bg-[#0f172a]">CHC Approved</th>
+                            <th className="p-2 border border-slate-700 bg-[#0f172a]">UPHC Indent</th>
+                            <th className="p-2 border border-slate-700 bg-[#0f172a]">DH Indent</th>
+                            <th className="p-2 border border-slate-700 bg-[#0f172a]">CMHO Indent</th>
+                            <th className="p-2 border border-slate-700 bg-[#0f172a]">CH Indent</th>
+                            <th className="p-2 border border-slate-700 bg-[#0f172a]">UHWC Indent</th>
+                            <th className="p-2 border border-slate-700 bg-blue-900">CMHO Approved</th>
+                            <th className="p-2 border border-slate-700 bg-blue-900">CMHO Approved Value</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          {summaryReportList.map((row, idx) => {
+                            const approvedVal = (Number(row.cmhoApprovedQty) || 0) * (Number(row.rate) || 0);
+                            return (
+                              <tr key={idx} className="border-b border-slate-200 text-center hover:bg-blue-50/50">
+                                <td className="p-1.5 border border-slate-200">{idx + 1}</td>
+                                <td className="p-1.5 border border-slate-200 font-bold text-blue-700">{row.itemCode}</td>
+                                <td className="p-1.5 border border-slate-200 text-left font-medium">{row.itemName}</td>
+                                <td className="p-1.5 border border-slate-200 font-medium text-slate-800">{formatRate(row.rate)}</td>
+                                <td className="p-1.5 border border-slate-200">{row.bmoApr}</td>
+                                <td className="p-1.5 border border-slate-200">{row.uphcApr}</td>
+                                <td className="p-1.5 border border-slate-200">{row.dhsApr}</td>
+                                <td className="p-1.5 border border-slate-200">{row.cmhoApr}</td>
+                                <td className="p-1.5 border border-slate-200">{row.chApr}</td>
+                                <td className="p-1.5 border border-slate-200">{row.uhwcApr}</td>
+                                <td className="p-1.5 border border-slate-200 font-bold text-blue-800 bg-blue-50">{row.cmhoApprovedQty}</td>
+                                <td className="p-1.5 border border-slate-200 font-bold text-blue-900 bg-blue-50">{approvedVal.toFixed(2)}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                        {summaryReportList.length > 0 && (
+                          <tfoot className="sticky bottom-0 z-10 bg-slate-100 shadow-[0_-1px_0_0_#cbd5e1] print:static">
+                            <tr className="bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300">
+                              <td colSpan={11} className="p-2 border border-slate-300 bg-slate-100 text-right uppercase tracking-wide">
+                                Total
+                              </td>
+                              <td className="p-2 border border-slate-300 text-center text-blue-900 bg-blue-100">
+                                {totalSummaryApprovedValue.toFixed(2)}
+                              </td>
+                            </tr>
+                          </tfoot>
+                        )}
+                      </table>
+                    </div>
                   )}
 
                   <div className="pt-8 border-t border-slate-300 grid grid-cols-2 gap-4 text-xs">
