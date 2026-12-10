@@ -12,7 +12,10 @@ import {
   ArrowPathIcon,
   PrinterIcon,
   ArrowLeftIcon,
-  PlusIcon
+  PlusIcon,
+  ArrowsUpDownIcon,
+  ChevronUpIcon,
+  ChevronDownIcon
 } from '@heroicons/react/24/outline';
 
 const toIsoDate = (val) => {
@@ -34,6 +37,59 @@ const toDisplayDate = (val) => {
 const formatRate = (val) => {
   const num = Number(val) || 0;
   return Math.round(num * 100) !== num * 100 ? String(num) : num.toFixed(2);
+};
+
+const getCategorySortRank = (categoryName) => {
+  const cat = String(categoryName || '').trim().toUpperCase();
+  if (!cat) return 4;
+  if (cat.includes('DRUG') || cat === 'D') return 1;
+  if (cat.includes('CONSUM') || cat.includes('SURG') || cat.includes('SUTUR')) return 2;
+  return 3;
+};
+
+const compareByItemLabel = (a, b) => {
+  const aLabel = `${a.itemCode || ''}-${a.itemName || ''}`;
+  const bLabel = `${b.itemCode || ''}-${b.itemName || ''}`;
+  return aLabel.localeCompare(bLabel);
+};
+
+const sortRowsByCategory = (rows, sortOrder) => {
+  if (!Array.isArray(rows) || rows.length <= 1) return rows;
+  return [...rows].sort((a, b) => {
+    const catA = String(a.categoryName || '').trim();
+    const catB = String(b.categoryName || '').trim();
+
+    if (sortOrder === 'default') {
+      const rankDiff = getCategorySortRank(catA) - getCategorySortRank(catB);
+      if (rankDiff !== 0) return rankDiff;
+      const catCmp = catA.localeCompare(catB, undefined, { sensitivity: 'base' });
+      if (catCmp !== 0) return catCmp;
+      return compareByItemLabel(a, b);
+    }
+
+    if (!catA && !catB) return compareByItemLabel(a, b);
+    if (!catA) return 1;
+    if (!catB) return -1;
+
+    const cmp = catA.localeCompare(catB, undefined, { sensitivity: 'base' });
+    if (cmp !== 0) return sortOrder === 'asc' ? cmp : -cmp;
+    return compareByItemLabel(a, b);
+  });
+};
+
+const nextCategorySortOrder = (prev) => (prev === 'default' ? 'asc' : prev === 'asc' ? 'desc' : 'default');
+
+const getCategorySortTitle = (sortOrder) =>
+  sortOrder === 'asc'
+    ? 'Sorted by Category (A-Z) — click to sort Z-A'
+    : sortOrder === 'desc'
+    ? 'Sorted by Category (Z-A) — click for default category order'
+    : 'Sorted by Category — click to sort A-Z';
+
+const renderCategorySortIcon = (sortOrder) => {
+  if (sortOrder === 'asc') return <ChevronUpIcon className="w-3.5 h-3.5 text-blue-300" />;
+  if (sortOrder === 'desc') return <ChevronDownIcon className="w-3.5 h-3.5 text-blue-300" />;
+  return <ArrowsUpDownIcon className="w-3.5 h-3.5 text-slate-400" />;
 };
 
 const EMPTY_CATEGORY_DATA = {
@@ -88,6 +144,7 @@ export default function CmhoApprovalPage() {
   const [drugSearchInput, setDrugSearchInput] = useState('');
   const [loadingDrugs, setLoadingDrugs] = useState(false);
   const [approvalRows, setApprovalRows] = useState([]);
+  const [categorySortOrder, setCategorySortOrder] = useState('default'); // 'default' | 'asc' | 'desc'
   const [loadingItemData, setLoadingItemData] = useState(false);
   const [selectedRowIds, setSelectedRowIds] = useState(() => new Set());
   const [savingRowId, setSavingRowId] = useState(null);
@@ -101,7 +158,13 @@ export default function CmhoApprovalPage() {
 
   // Summary Report State (SummaryCMHOApprovalReport.aspx)
   const [summaryReportList, setSummaryReportList] = useState([]);
+  const [summaryCategorySortOrder, setSummaryCategorySortOrder] = useState('default');
   const [loadingSummary, setLoadingSummary] = useState(false);
+
+  const sortedSummaryReportList = useMemo(
+    () => sortRowsByCategory(summaryReportList, summaryCategorySortOrder),
+    [summaryReportList, summaryCategorySortOrder]
+  );
 
   const totalSummaryApprovedValue = useMemo(() => {
     return summaryReportList.reduce(
@@ -332,7 +395,7 @@ export default function CmhoApprovalPage() {
     setViewMode('summaryReport');
   };
 
-  const buildApprovalRow = useCallback((itemId, itemCode, itemName, strength, rate, categoryData) => {
+  const buildApprovalRow = useCallback((itemId, itemCode, itemName, categoryName, strength, rate, categoryData) => {
     const cat = categoryData || { ...EMPTY_CATEGORY_DATA };
     const totalSum =
       (Number(cat.bmoApr) || 0) +
@@ -346,6 +409,7 @@ export default function CmhoApprovalPage() {
       itemId: String(itemId),
       itemCode: itemCode || '',
       itemName: itemName || '',
+      categoryName: categoryName || '',
       strength: strength || '',
       rate: Number(rate ?? cat.rate ?? 0) || 0,
       categoryData: cat,
@@ -365,7 +429,15 @@ export default function CmhoApprovalPage() {
         });
         if (res.data?.success && Array.isArray(res.data.data)) {
           const rows = res.data.data.map(r =>
-            buildApprovalRow(r.itemId, r.itemCode, r.itemName, r.strength, r.rate ?? r.categoryData?.rate ?? 0, r.categoryData)
+            buildApprovalRow(
+              r.itemId,
+              r.itemCode,
+              r.itemName,
+              r.categoryName || '',
+              r.strength,
+              r.rate ?? r.categoryData?.rate ?? 0,
+              r.categoryData
+            )
           );
           setApprovalRows(rows);
         } else {
@@ -383,6 +455,7 @@ export default function CmhoApprovalPage() {
               drugSelection,
               itemMeta?.itemCode || drugMeta?.itemCode || '',
               itemMeta?.itemName || drugMeta?.itemName || '',
+              itemMeta?.categoryName || drugMeta?.categoryName || '',
               itemMeta?.strength || drugMeta?.strength || '',
               itemMeta?.rate ?? res.data.data.categoryData?.rate ?? drugMeta?.rate ?? 0,
               res.data.data.categoryData
@@ -394,6 +467,7 @@ export default function CmhoApprovalPage() {
               drugSelection,
               drugMeta?.itemCode || '',
               drugMeta?.itemName || '',
+              drugMeta?.categoryName || '',
               drugMeta?.strength || '',
               drugMeta?.rate ?? 0,
               { ...EMPTY_CATEGORY_DATA }
@@ -474,6 +548,26 @@ export default function CmhoApprovalPage() {
       setSelectedRowIds(new Set(approvalRows.map(r => r.itemId)));
     }
   };
+
+  const toggleCategorySort = () => {
+    setCategorySortOrder(nextCategorySortOrder);
+  };
+
+  const toggleSummaryCategorySort = () => {
+    setSummaryCategorySortOrder(nextCategorySortOrder);
+  };
+
+  const sortedApprovalRows = useMemo(
+    () => sortRowsByCategory(approvalRows, categorySortOrder),
+    [approvalRows, categorySortOrder]
+  );
+
+  const totalApprovalApprovedValue = useMemo(() => {
+    return sortedApprovalRows.reduce(
+      (sum, row) => sum + (Number(row.approvedQtyInput) || 0) * (Number(row.rate) || 0),
+      0
+    );
+  }, [sortedApprovalRows]);
 
   // Approve Single Drug Row (imgBtnAdd_Click)
   const handleApproveSingleRow = async (row) => {
@@ -976,6 +1070,16 @@ export default function CmhoApprovalPage() {
                           <th className="py-2.5 px-2 border border-slate-700" style={{ width: '40px' }}>Sl. No.</th>
                           <th className="py-2.5 px-2.5 border border-slate-700 whitespace-nowrap">Item Code</th>
                           <th className="py-2.5 px-2.5 border border-slate-700 whitespace-nowrap text-left">Item Name</th>
+                          <th
+                            onClick={toggleCategorySort}
+                            className="py-2.5 px-2.5 border border-slate-700 whitespace-nowrap text-left cursor-pointer select-none hover:bg-slate-800 transition-colors"
+                            title={getCategorySortTitle(categorySortOrder)}
+                          >
+                            <span className="inline-flex items-center gap-1">
+                              <span>Category</span>
+                              {renderCategorySortIcon(categorySortOrder)}
+                            </span>
+                          </th>
                           <th className="py-2.5 px-2.5 border border-slate-700 whitespace-nowrap text-left">Strength</th>
                           <th className="py-2.5 px-2.5 border border-slate-700 whitespace-nowrap">Rate</th>
                           <th className="py-2.5 px-2 border border-slate-700">CHC Current Stock</th>
@@ -1007,19 +1111,19 @@ export default function CmhoApprovalPage() {
                       <tbody className="divide-y divide-slate-200">
                         {loadingItemData ? (
                           <tr>
-                            <td colSpan={isFrozen ? 25 : 27} className="py-10 text-center text-slate-500 bg-white">
+                            <td colSpan={isFrozen ? 26 : 28} className="py-10 text-center text-slate-500 bg-white">
                               <ArrowPathIcon className="w-5 h-5 animate-spin mx-auto text-blue-600 mb-1.5" />
                               Loading...
                             </td>
                           </tr>
-                        ) : approvalRows.length === 0 ? (
+                        ) : sortedApprovalRows.length === 0 ? (
                           <tr>
-                            <td colSpan={isFrozen ? 25 : 27} className="py-8 text-center text-slate-500 bg-white">
+                            <td colSpan={isFrozen ? 26 : 28} className="py-8 text-center text-slate-500 bg-white">
                               No Item found
                             </td>
                           </tr>
                         ) : (
-                          approvalRows.map((row, idx) => {
+                          sortedApprovalRows.map((row, idx) => {
                             const cat = row.categoryData || EMPTY_CATEGORY_DATA;
                             const isApproved = Number(cat.cmhoApprovedQty) > 0;
                             const isRowSaving = savingRowId === row.itemId;
@@ -1050,6 +1154,9 @@ export default function CmhoApprovalPage() {
                                 </td>
                                 <td className="py-1.5 px-2.5 border border-slate-200 whitespace-nowrap text-left font-medium text-slate-800">
                                   {row.itemName || '-'}
+                                </td>
+                                <td className="py-1.5 px-2.5 border border-slate-200 whitespace-nowrap text-left text-slate-700">
+                                  {row.categoryName || '-'}
                                 </td>
                                 <td className="py-1.5 px-2.5 border border-slate-200 whitespace-nowrap text-left text-slate-700">
                                   {row.strength || '-'}
@@ -1113,6 +1220,24 @@ export default function CmhoApprovalPage() {
                           })
                         )}
                       </tbody>
+                      {!loadingItemData && sortedApprovalRows.length > 0 && (
+                        <tfoot className="bg-slate-100 border-t-2 border-slate-300">
+                          <tr className="bg-slate-100 font-bold text-slate-900">
+                            <td
+                              colSpan={isFrozen ? 25 : 26}
+                              className="py-2 px-3 border border-slate-300 bg-slate-100 text-right uppercase tracking-wide"
+                            >
+                              Total
+                            </td>
+                            <td className="py-2 px-2.5 border border-slate-300 text-center text-blue-900 bg-blue-100 whitespace-nowrap">
+                              {totalApprovalApprovedValue.toFixed(2)}
+                            </td>
+                            {!isFrozen && (
+                              <td className="py-2 px-2 border border-slate-300 bg-slate-100"></td>
+                            )}
+                          </tr>
+                        </tfoot>
+                      )}
                     </table>
                   </div>
                 </div>
@@ -1165,6 +1290,16 @@ export default function CmhoApprovalPage() {
                             <th className="p-2 border border-slate-700 bg-[#0f172a]">Sl. No.</th>
                             <th className="p-2 border border-slate-700 bg-[#0f172a]">Item Code</th>
                             <th className="p-2 border border-slate-700 bg-[#0f172a] text-left">Item Name</th>
+                            <th
+                              onClick={toggleSummaryCategorySort}
+                              className="p-2 border border-slate-700 bg-[#0f172a] text-left whitespace-nowrap cursor-pointer select-none hover:bg-slate-800 transition-colors print:cursor-default"
+                              title={getCategorySortTitle(summaryCategorySortOrder)}
+                            >
+                              <span className="inline-flex items-center gap-1">
+                                <span>Category</span>
+                                <span className="print:hidden">{renderCategorySortIcon(summaryCategorySortOrder)}</span>
+                              </span>
+                            </th>
                             <th className="p-2 border border-slate-700 bg-[#0f172a]">Rate</th>
                             <th className="p-2 border border-slate-700 bg-[#0f172a]">CHC Approved</th>
                             <th className="p-2 border border-slate-700 bg-[#0f172a]">UPHC Indent</th>
@@ -1177,13 +1312,14 @@ export default function CmhoApprovalPage() {
                           </tr>
                         </thead>
                         <tbody>
-                          {summaryReportList.map((row, idx) => {
+                          {sortedSummaryReportList.map((row, idx) => {
                             const approvedVal = (Number(row.cmhoApprovedQty) || 0) * (Number(row.rate) || 0);
                             return (
-                              <tr key={idx} className="border-b border-slate-200 text-center hover:bg-blue-50/50">
+                              <tr key={row.itemId || idx} className="border-b border-slate-200 text-center hover:bg-blue-50/50">
                                 <td className="p-1.5 border border-slate-200">{idx + 1}</td>
                                 <td className="p-1.5 border border-slate-200 font-bold text-blue-700">{row.itemCode}</td>
                                 <td className="p-1.5 border border-slate-200 text-left font-medium">{row.itemName}</td>
+                                <td className="p-1.5 border border-slate-200 text-left whitespace-nowrap text-slate-700">{row.categoryName || '-'}</td>
                                 <td className="p-1.5 border border-slate-200 font-medium text-slate-800">{formatRate(row.rate)}</td>
                                 <td className="p-1.5 border border-slate-200">{row.bmoApr}</td>
                                 <td className="p-1.5 border border-slate-200">{row.uphcApr}</td>
@@ -1197,10 +1333,10 @@ export default function CmhoApprovalPage() {
                             );
                           })}
                         </tbody>
-                        {summaryReportList.length > 0 && (
+                        {sortedSummaryReportList.length > 0 && (
                           <tfoot className="sticky bottom-0 z-10 bg-slate-100 shadow-[0_-1px_0_0_#cbd5e1] print:static">
                             <tr className="bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300">
-                              <td colSpan={11} className="p-2 border border-slate-300 bg-slate-100 text-right uppercase tracking-wide">
+                              <td colSpan={12} className="p-2 border border-slate-300 bg-slate-100 text-right uppercase tracking-wide">
                                 Total
                               </td>
                               <td className="p-2 border border-slate-300 text-center text-blue-900 bg-blue-100">

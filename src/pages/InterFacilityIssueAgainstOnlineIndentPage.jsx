@@ -7,12 +7,14 @@ import { useNavigate } from 'react-router-dom';
 import api from '../api/axios';
 import { getIndentsForIssue, getIssuesForIndent } from '../api/interFacilityIssueOnlineApi';
 import { generateWardIssuePDF } from '../utils/wardIssuePdfGenerator';
+import { usePdfPrint } from '../hooks/usePdfPrint';
 import { PlusIcon, PencilIcon } from '@heroicons/react/24/outline';
 
 const IssueDetailsCell = ({ indent }) => {
     const navigate = useNavigate();
     const [issues, setIssues] = useState([]);
     const [loading, setLoading] = useState(true);
+    const { isPrinting, handlePrint } = usePdfPrint(generateWardIssuePDF);
 
     useEffect(() => {
         const fetchIssues = async () => {
@@ -65,11 +67,12 @@ const IssueDetailsCell = ({ indent }) => {
                             <td className="px-2 py-1.5 border-l border-slate-200 text-center">
                                 {issue.Status === 'C' ? (
                                     <button
-                                        onClick={() => generateWardIssuePDF(issue.IssueID, 'ward')}
-                                        className="text-emerald-600 hover:text-emerald-700 hover:underline font-bold transition-colors cursor-pointer"
+                                        onClick={() => handlePrint(issue.IssueID, 'ward')}
+                                        disabled={isPrinting(issue.IssueID)}
+                                        className="text-emerald-600 hover:text-emerald-700 hover:underline font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
                                         title="Print Issue Details"
                                     >
-                                        Issued
+                                        {isPrinting(issue.IssueID) ? 'Printing...' : 'Issued'}
                                     </button>
                                 ) : (
                                     <button

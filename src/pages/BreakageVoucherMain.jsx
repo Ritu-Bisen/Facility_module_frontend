@@ -8,13 +8,15 @@ import { useSelector } from 'react-redux';
 import api from '../api/axios';
 import { getBreakageVoucherList } from '../api/breakageVoucherApi';
 import { generateBreakageVoucherPDF } from '../utils/breakageVoucherPdfGenerator';
+import { usePdfPrint } from '../hooks/usePdfPrint';
 import {
   PlusIcon,
   CheckCircleIcon,
   ClockIcon,
   FolderOpenIcon,
   PencilIcon,
-  PrinterIcon
+  PrinterIcon,
+  ArrowPathIcon
 } from '@heroicons/react/24/outline';
 
 export default function BreakageVoucherMain() {
@@ -30,6 +32,7 @@ export default function BreakageVoucherMain() {
   const [accYears, setAccYears] = useState([]);
   const [vouchers, setVouchers] = useState([]);
   const [loading, setLoading] = useState(false);
+  const { isPrinting, handlePrint } = usePdfPrint(generateBreakageVoucherPDF);
 
   useEffect(() => {
     loadYears();
@@ -240,11 +243,16 @@ export default function BreakageVoucherMain() {
                               </button>
                             ) : (
                               <button 
-                                onClick={() => generateBreakageVoucherPDF(item.IssueID)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg transition-colors font-semibold"
+                                onClick={() => handlePrint(item.IssueID)}
+                                disabled={isPrinting(item.IssueID)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg transition-colors font-semibold disabled:opacity-60 disabled:cursor-wait"
                               >
-                                <PrinterIcon className="w-4 h-4" />
-                                Report
+                                {isPrinting(item.IssueID) ? (
+                                  <ArrowPathIcon className="w-4 h-4 text-indigo-600 animate-spin" />
+                                ) : (
+                                  <PrinterIcon className="w-4 h-4" />
+                                )}
+                                {isPrinting(item.IssueID) ? 'Printing...' : 'Report'}
                               </button>
                             )}
                           </td>

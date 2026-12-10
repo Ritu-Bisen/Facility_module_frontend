@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import api from '../api/axios';
 import { generateWardIssuePDF } from '../utils/wardIssuePdfGenerator';
+import { usePdfPrint } from '../hooks/usePdfPrint';
 import {
   PlusCircleIcon,
   FolderOpenIcon
@@ -26,6 +27,7 @@ export default function ShcInterFacilityTransferPage() {
   const [indents, setIndents] = useState([]);
   const [loadingFilters, setLoadingFilters] = useState(false);
   const [loadingData, setLoadingData] = useState(false);
+  const { isPrinting, handlePrint } = usePdfPrint(generateWardIssuePDF);
 
   useEffect(() => {
     if (facilityId) {
@@ -234,10 +236,11 @@ export default function ShcInterFacilityTransferPage() {
                                                 </button>
                                               ) : (
                                                 <button 
-                                                  onClick={() => generateWardIssuePDF(indent.issueid || indent.IssueID, 'shc')}
-                                                  className="text-emerald-600 hover:text-emerald-700 font-bold hover:underline"
+                                                  onClick={() => handlePrint(indent.issueid || indent.IssueID, 'shc')}
+                                                  disabled={isPrinting(indent.issueid || indent.IssueID)}
+                                                  className="text-emerald-600 hover:text-emerald-700 font-bold hover:underline disabled:opacity-60 disabled:cursor-wait"
                                                 >
-                                                  Completed
+                                                  {isPrinting(indent.issueid || indent.IssueID) ? 'Printing...' : 'Completed'}
                                                 </button>
                                               )}
                                             </td>

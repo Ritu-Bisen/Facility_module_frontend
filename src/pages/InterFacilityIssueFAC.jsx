@@ -8,13 +8,15 @@ import { useSelector } from 'react-redux';
 import api from '../api/axios';
 import { getInFacilityTransferList } from '../api/inFacilityTransferApi';
 import { generateWardIssuePDF } from '../utils/wardIssuePdfGenerator';
+import { usePdfPrint } from '../hooks/usePdfPrint';
 import {
   PlusIcon,
   CheckCircleIcon,
   ClockIcon,
   FolderOpenIcon,
   PencilIcon,
-  PrinterIcon
+  PrinterIcon,
+  ArrowPathIcon
 } from '@heroicons/react/24/outline';
 
 export default function InterFacilityIssueFAC() {
@@ -30,6 +32,7 @@ export default function InterFacilityIssueFAC() {
   const [accYears, setAccYears] = useState([]);
   const [issues, setIssues] = useState([]);
   const [loading, setLoading] = useState(false);
+  const { isPrinting, handlePrint } = usePdfPrint(generateWardIssuePDF);
 
   useEffect(() => {
     loadYears();
@@ -227,13 +230,23 @@ export default function InterFacilityIssueFAC() {
                             </td>
                             <td className="px-5 py-4 text-center">
                               {issue.STATUS === 'C' || issue.Status === 'C' ? (
-                                <button
-                                  onClick={() => generateWardIssuePDF(issue.ISSUEID || issue.IssueID || issue.issueId, 'ward')}
-                                  className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition shadow-sm hover:shadow mx-auto"
-                                >
-                                  <PrinterIcon className="w-4.5 h-4.5 text-slate-500" />
-                                  Print VR
-                                </button>
+                                (() => {
+                                  const issueId = issue.ISSUEID || issue.IssueID || issue.issueId;
+                                  return (
+                                    <button
+                                      onClick={() => handlePrint(issueId, 'ward')}
+                                      disabled={isPrinting(issueId)}
+                                      className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition shadow-sm hover:shadow disabled:opacity-60 disabled:cursor-wait mx-auto"
+                                    >
+                                      {isPrinting(issueId) ? (
+                                        <ArrowPathIcon className="w-4 h-4 text-indigo-600 animate-spin" />
+                                      ) : (
+                                        <PrinterIcon className="w-4.5 h-4.5 text-slate-500" />
+                                      )}
+                                      {isPrinting(issueId) ? 'Printing...' : 'Print VR'}
+                                    </button>
+                                  );
+                                })()
                               ) : (
                                 <button
                                   onClick={() => navigate(`/inter-facility-issue/edit/${issue.ISSUEID || issue.IssueID || issue.issueId}`)}

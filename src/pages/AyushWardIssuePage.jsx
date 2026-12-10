@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import api from '../api/axios';
 import { generateWardIssuePDF } from '../utils/wardIssuePdfGenerator';
+import { usePdfPrint } from '../hooks/usePdfPrint';
 import {
   PlusIcon,
   PrinterIcon,
@@ -14,6 +15,7 @@ import {
   CheckCircleIcon,
   ClockIcon,
   FolderOpenIcon,
+  ArrowPathIcon,
 } from '@heroicons/react/24/outline';
 
 export default function AyushWardIssuePage() {
@@ -34,6 +36,7 @@ export default function AyushWardIssuePage() {
   // Loading states
   const [loadingFilters, setLoadingFilters] = useState(false);
   const [loadingData, setLoadingData] = useState(false);
+  const { isPrinting, handlePrint } = usePdfPrint(generateWardIssuePDF);
 
   useEffect(() => {
     if (facilityId) {
@@ -273,11 +276,16 @@ export default function AyushWardIssuePage() {
                             <td className="px-5 py-4 text-center">
                               {issue.Status === 'C' ? (
                                 <button
-                                  onClick={() => generateWardIssuePDF(issue.IssueID, 'ward')}
-                                  className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition shadow-sm hover:shadow"
+                                  onClick={() => handlePrint(issue.IssueID, 'ward')}
+                                  disabled={isPrinting(issue.IssueID)}
+                                  className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition shadow-sm hover:shadow disabled:opacity-60 disabled:cursor-wait mx-auto"
                                 >
-                                  <PrinterIcon className="w-4.5 h-4.5 text-slate-500" />
-                                  Print VR
+                                  {isPrinting(issue.IssueID) ? (
+                                    <ArrowPathIcon className="w-4 h-4 text-indigo-600 animate-spin" />
+                                  ) : (
+                                    <PrinterIcon className="w-4.5 h-4.5 text-slate-500" />
+                                  )}
+                                  {isPrinting(issue.IssueID) ? 'Printing...' : 'Print VR'}
                                 </button>
                               ) : (
                                 <button
