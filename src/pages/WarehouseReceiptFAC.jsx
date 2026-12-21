@@ -15,7 +15,7 @@ export default function WarehouseReceiptFAC() {
     const [finYears, setFinYears] = useState([]);
     const [selectedYear, setSelectedYear] = useState('');
     const [indents, setIndents] = useState([]);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
     const [deletingId, setDeletingId] = useState(null);
     
     // Modal states for creating receipt
@@ -65,25 +65,22 @@ export default function WarehouseReceiptFAC() {
             if (res && res.success && Array.isArray(res.data) && res.data.length > 0) {
                 setFinYears(res.data);
                 const defaultYear = location.state?.selectedYearId || getDefaultFinYearId(res.data, 'id', 'year');
-                setSelectedYear(defaultYear);
+                if (defaultYear) {
+                    setSelectedYear(defaultYear);
+                    // Keep loading true until fetchIndents completes for defaultYear
+                    return;
+                }
+                setLoading(false);
             } else {
-                const fallback = [
-                    { id: 2, year: '2026-2027' },
-                    { id: 1, year: '2025-2026' }
-                ];
-                setFinYears(fallback);
-                setSelectedYear(location.state?.selectedYearId || 2);
+                setFinYears([]);
+                setLoading(false);
+                toast.error('Failed to load financial years');
             }
         } catch (error) {
-            console.error("Failed to load financial years, using default:", error);
-            const fallback = [
-                { id: 2, year: '2026-2027' },
-                { id: 1, year: '2025-2026' }
-            ];
-            setFinYears(fallback);
-            setSelectedYear(location.state?.selectedYearId || 2);
-        } finally {
+            console.error('Failed to load financial years:', error);
+            setFinYears([]);
             setLoading(false);
+            toast.error('Failed to load financial years');
         }
     };
 
@@ -253,105 +250,115 @@ export default function WarehouseReceiptFAC() {
                     </nav>
                 </div>
 
-                <div className="p-0 overflow-x-auto max-h-[calc(100vh-280px)] overflow-y-auto">
-                    {loading ? (
-                        <div className="flex justify-center items-center py-20">
-                            <ArrowPathIcon className="w-8 h-8 text-emerald-500 animate-spin" />
-                            <span className="ml-3 text-slate-500 font-medium">Loading Indents...</span>
+                <div className="relative p-0 overflow-x-auto max-h-[calc(100vh-280px)] overflow-y-auto">
+                    {loading && displayedIndents.length > 0 && (
+                        <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/75 backdrop-blur-[1px]">
+                            <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-5 py-3 shadow-md">
+                                <ArrowPathIcon className="w-5 h-5 text-emerald-500 animate-spin" />
+                                <span className="text-sm text-slate-600 font-medium">Loading table data...</span>
+                            </div>
                         </div>
-                    ) : (
-                        <table className="min-w-full divide-y divide-slate-200">
-                            <thead className="bg-slate-100 text-slate-600 sticky top-0 z-10 shadow-sm">
-                                <tr>
-                                    <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">Sl. No.</th>
-                                    <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">Warehouse</th>
-                                    <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">Indent No</th>
-                                    <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">Indent Date</th>
-                                    <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">WH Issue No</th>
-                                    <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">WH Issue Date</th>
-                                    <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">Delivery Date</th>
-                                    <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">Receipt No</th>
-                                    <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">Receipt Date</th>
-                                    <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">Status</th>
-                                    <th scope="col" className="whitespace-nowrap px-2 py-3 text-center text-[11px] font-semibold tracking-wider bg-slate-100">Action</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-200 bg-white">
-                                {displayedIndents.length === 0 ? (
-                                    <tr>
-                                        <td colSpan="11" className="px-4 py-8 text-center text-sm text-slate-500">
-                                            No indents found for the selected financial year.
-                                        </td>
-                                    </tr>
-                                ) : (
-                                    displayedIndents.map((indent, index) => (
-                                        <React.Fragment key={index}>
-                                            <tr className="transition-colors hover:bg-slate-50 bg-white">
-                                                <td className="whitespace-nowrap px-2 py-3 text-xs font-medium text-slate-900 text-center">{index + 1}</td>
-                                                <td className="whitespace-nowrap px-2 py-3 text-xs text-slate-600">{indent.warehouse}</td>
-                                                <td className="whitespace-nowrap px-2 py-3 text-xs font-medium text-slate-900">{indent.indentNo}</td>
-                                                <td className="whitespace-nowrap px-2 py-3 text-xs text-slate-600">{indent.indentDate}</td>
-                                                <td className="whitespace-nowrap px-2 py-3 text-xs text-slate-600">{indent.whIssueNo || '-'}</td>
-                                                <td className="whitespace-nowrap px-2 py-3 text-xs text-slate-600">{indent.whIssueDate || '-'}</td>
-                                                <td className="whitespace-nowrap px-2 py-3 text-xs text-slate-600">{indent.deliveryDate || indent.dropDate1 || indent.dropDateTime || '-'}</td>
-                                                <td className="whitespace-nowrap px-2 py-3 text-xs font-medium text-slate-900">{indent.receiptNo || '-'}</td>
-                                                <td className="whitespace-nowrap px-2 py-3 text-xs text-slate-600">{indent.receiptDate || '-'}</td>
-                                                <td className="whitespace-nowrap px-2 py-3 text-xs">
-                                                    {indent.receiptStatus === 'Incomplete' && indent.receiptId ? (
-                                                        <button
-                                                            onClick={() => navigate(`/indent/warehouse-receipts/view/${indent.receiptId}`)}
-                                                            className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] sm:text-xs font-semibold ring-1 ring-inset transition-all hover:scale-105 cursor-pointer focus:outline-none ${getStatusColor(indent.receiptStatus)}`}
-                                                            title="Click to complete receipt"
-                                                        >
-                                                            {indent.receiptStatus}
-                                                        </button>
-                                                    ) : (
-                                                        <span className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] sm:text-xs font-medium ring-1 ring-inset ${getStatusColor(indent.receiptStatus)}`}>
-                                                            {indent.receiptStatus}
-                                                        </span>
-                                                    )}
-                                                </td>
-                                                <td className="whitespace-nowrap px-2 py-3 text-xs text-center">
-                                                    {indent.receiptStatus === 'Completed' && indent.receiptId ? (
-                                                        <button 
-                                                            onClick={() => navigate(`/indent/warehouse-receipts/view/${indent.receiptId}`)}
-                                                            className="text-emerald-600 hover:text-emerald-800 hover:underline focus:outline-none font-bold"
-                                                        >
-                                                            View
-                                                        </button>
-                                                    ) : indent.receiptStatus === 'Incomplete' && indent.receiptId ? (
-                                                        <button 
-                                                            onClick={() => handleDeleteReceipt(indent.receiptId, indent.receiptNo)}
-                                                            disabled={deletingId === indent.receiptId}
-                                                            className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 disabled:opacity-50 px-2 py-1 rounded transition-colors border border-red-200"
-                                                            title="Delete incomplete receipt"
-                                                        >
-                                                            {deletingId === indent.receiptId ? (
-                                                                <ArrowPathIcon className="w-3.5 h-3.5 animate-spin" />
-                                                            ) : (
-                                                                <TrashIcon className="w-3.5 h-3.5" />
-                                                            )}
-                                                            Delete
-                                                        </button>
-                                                    ) : (!indent.receiptId ? (
-                                                        <button 
-                                                            onClick={() => handleOpenCreateModal(indent)}
-                                                            className="flex items-center gap-1 text-xs font-semibold text-emerald-600 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 px-2 py-1 rounded transition-colors border border-emerald-200 mx-auto"
-                                                        >
-                                                            <PlusCircleIcon className="w-3.5 h-3.5" />
-                                                            New
-                                                        </button>
-                                                    ) : (
-                                                        <span className="text-slate-400 font-medium">-</span>
-                                                    ))}
-                                                </td>
-                                            </tr>
-                                        </React.Fragment>
-                                    ))
-                                )}
-                            </tbody>
-                        </table>
                     )}
+                    <table className="min-w-full divide-y divide-slate-200">
+                        <thead className="bg-slate-100 text-slate-600 sticky top-0 z-10 shadow-sm">
+                            <tr>
+                                <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">Sl. No.</th>
+                                <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">Warehouse</th>
+                                <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">Indent No</th>
+                                <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">Indent Date</th>
+                                <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">WH Issue No</th>
+                                <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">WH Issue Date</th>
+                                <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">Delivery Date</th>
+                                <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">Receipt No</th>
+                                <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">Receipt Date</th>
+                                <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">Status</th>
+                                <th scope="col" className="whitespace-nowrap px-2 py-3 text-center text-[11px] font-semibold tracking-wider bg-slate-100">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200 bg-white">
+                            {loading && displayedIndents.length === 0 ? (
+                                <tr>
+                                    <td colSpan="11" className="px-4 py-16 text-center">
+                                        <div className="flex flex-col items-center justify-center gap-2">
+                                            <ArrowPathIcon className="w-7 h-7 text-emerald-500 animate-spin" />
+                                            <span className="text-sm text-slate-500 font-medium">Loading table data...</span>
+                                        </div>
+                                    </td>
+                                </tr>
+                            ) : displayedIndents.length === 0 ? (
+                                <tr>
+                                    <td colSpan="11" className="px-4 py-8 text-center text-sm text-slate-500">
+                                        No indents found for the selected financial year.
+                                    </td>
+                                </tr>
+                            ) : (
+                                displayedIndents.map((indent, index) => (
+                                    <React.Fragment key={index}>
+                                        <tr className="transition-colors hover:bg-slate-50 bg-white">
+                                            <td className="whitespace-nowrap px-2 py-3 text-xs font-medium text-slate-900 text-center">{index + 1}</td>
+                                            <td className="whitespace-nowrap px-2 py-3 text-xs text-slate-600">{indent.warehouse}</td>
+                                            <td className="whitespace-nowrap px-2 py-3 text-xs font-medium text-slate-900">{indent.indentNo}</td>
+                                            <td className="whitespace-nowrap px-2 py-3 text-xs text-slate-600">{indent.indentDate}</td>
+                                            <td className="whitespace-nowrap px-2 py-3 text-xs text-slate-600">{indent.whIssueNo || '-'}</td>
+                                            <td className="whitespace-nowrap px-2 py-3 text-xs text-slate-600">{indent.whIssueDate || '-'}</td>
+                                            <td className="whitespace-nowrap px-2 py-3 text-xs text-slate-600">{indent.deliveryDate || indent.dropDate1 || indent.dropDateTime || '-'}</td>
+                                            <td className="whitespace-nowrap px-2 py-3 text-xs font-medium text-slate-900">{indent.receiptNo || '-'}</td>
+                                            <td className="whitespace-nowrap px-2 py-3 text-xs text-slate-600">{indent.receiptDate || '-'}</td>
+                                            <td className="whitespace-nowrap px-2 py-3 text-xs">
+                                                {indent.receiptStatus === 'Incomplete' && indent.receiptId ? (
+                                                    <button
+                                                        onClick={() => navigate(`/indent/warehouse-receipts/view/${indent.receiptId}`)}
+                                                        className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] sm:text-xs font-semibold ring-1 ring-inset transition-all hover:scale-105 cursor-pointer focus:outline-none ${getStatusColor(indent.receiptStatus)}`}
+                                                        title="Click to complete receipt"
+                                                    >
+                                                        {indent.receiptStatus}
+                                                    </button>
+                                                ) : (
+                                                    <span className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] sm:text-xs font-medium ring-1 ring-inset ${getStatusColor(indent.receiptStatus)}`}>
+                                                        {indent.receiptStatus}
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td className="whitespace-nowrap px-2 py-3 text-xs text-center">
+                                                {indent.receiptStatus === 'Completed' && indent.receiptId ? (
+                                                    <button 
+                                                        onClick={() => navigate(`/indent/warehouse-receipts/view/${indent.receiptId}`)}
+                                                        className="text-emerald-600 hover:text-emerald-800 hover:underline focus:outline-none font-bold"
+                                                    >
+                                                        View
+                                                    </button>
+                                                ) : indent.receiptStatus === 'Incomplete' && indent.receiptId ? (
+                                                    <button 
+                                                        onClick={() => handleDeleteReceipt(indent.receiptId, indent.receiptNo)}
+                                                        disabled={deletingId === indent.receiptId}
+                                                        className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 disabled:opacity-50 px-2 py-1 rounded transition-colors border border-red-200"
+                                                        title="Delete incomplete receipt"
+                                                    >
+                                                        {deletingId === indent.receiptId ? (
+                                                            <ArrowPathIcon className="w-3.5 h-3.5 animate-spin" />
+                                                        ) : (
+                                                            <TrashIcon className="w-3.5 h-3.5" />
+                                                        )}
+                                                        Delete
+                                                    </button>
+                                                ) : (!indent.receiptId ? (
+                                                    <button 
+                                                        onClick={() => handleOpenCreateModal(indent)}
+                                                        className="flex items-center gap-1 text-xs font-semibold text-emerald-600 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 px-2 py-1 rounded transition-colors border border-emerald-200 mx-auto"
+                                                    >
+                                                        <PlusCircleIcon className="w-3.5 h-3.5" />
+                                                        New
+                                                    </button>
+                                                ) : (
+                                                    <span className="text-slate-400 font-medium">-</span>
+                                                ))}
+                                            </td>
+                                        </tr>
+                                    </React.Fragment>
+                                ))
+                            )}
+                        </tbody>
+                    </table>
                 </div>
             </div>
         </div>
@@ -397,6 +404,10 @@ export default function WarehouseReceiptFAC() {
                             <div className="flex justify-between">
                                 <span className="text-slate-500">WH Issue Date:</span>
                                 <span className="font-bold text-emerald-700">{selectedIndent.whIssueDate || '-'}</span>
+                            </div>
+                            <div className="flex justify-between">
+                                <span className="text-slate-500">Delivery Date:</span>
+                                <span className="font-semibold text-slate-800">{selectedIndent.deliveryDate || selectedIndent.dropDate1 || selectedIndent.dropDateTime || '-'}</span>
                             </div>
                         </div>
 

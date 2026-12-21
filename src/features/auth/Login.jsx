@@ -98,7 +98,11 @@ export default function Login() {
           accessToken: res.accessToken,
           refreshToken: res.refreshToken,
         }));
-        await dispatch(fetchUserMenus()).unwrap();
+        try {
+          await dispatch(fetchUserMenus()).unwrap();
+        } catch (menuErr) {
+          console.warn('Menu preload warning:', menuErr);
+        }
         setShowMfaModal(false);
         navigate('/dashboard', { state: { showWelcome: true } });
       } else {
@@ -199,8 +203,12 @@ export default function Login() {
             refreshToken: response.refreshToken,
           }));
           
-          // Fetch menus right after login
-          await dispatch(fetchUserMenus()).unwrap();
+          // Fetch menus right after login (non-blocking fallback if preload fails)
+          try {
+            await dispatch(fetchUserMenus()).unwrap();
+          } catch (menuErr) {
+            console.warn('Menu preload warning:', menuErr);
+          }
 
           // Navigate to dashboard with welcome popup state
           navigate('/dashboard', { state: { showWelcome: true } });
@@ -214,6 +222,8 @@ export default function Login() {
         setError(err.response.data?.message || 'Invalid credentials. Please try again.');
       } else if (err.request) {
         setError('Unable to connect to the server. Please check your connection.');
+      } else if (typeof err === 'string') {
+        setError(err);
       } else {
         setError('Something went wrong. Please try again.');
       }

@@ -115,7 +115,177 @@ export default function Sidebar() {
   const isDh = isDhFacility(user, facilityType);
   const canViewApprovedIndentReport = isChcFacility || isCmhoUser || isPhc || isDh;
 
+  const receiptInwardUrls = new Set([
+    '/opening-stock',
+    '/indent/warehouse-receipts',
+    '/special-receipt',
+    '/inter-facility-receipt'
+  ]);
+
+  const issueOutwardsUrls = new Set([
+    '/ward-issues',
+    '/inter-facility-issue',
+    '/inter-facility-issue-against-online-indent',
+    '/inter-facility-shc-transfer',
+    '/breakage-voucher',
+    '/expiry-voucher',
+    '/return-to-warehouse'
+  ]);
+
+  const masterUrls = new Set([
+    '/masters/facility-wards'
+  ]);
+
+  const normalizeScreenMapping = (s) => {
+    if (!s) return s;
+    const sUrl = (s.screenUrl || '').toLowerCase().trim();
+    const sName = (s.screenName || '').toLowerCase().trim();
+
+    if (
+      sUrl === '/opening-stock' ||
+      sUrl.includes('manualreceiptsfac') ||
+      sUrl.includes('facilityreceiptmanual') ||
+      sUrl.includes('opstock') ||
+      sName === 'opening stock'
+    ) {
+      return { ...s, screenName: 'Opening Stock', screenUrl: '/opening-stock' };
+    }
+    if (
+      sUrl === '/indent/warehouse-receipts' ||
+      sUrl.includes('warehouse-receipts') ||
+      sUrl.includes('warehousereceipt') ||
+      sName === 'receipt from warehouse' ||
+      sName === 'receipts from warehouse' ||
+      sName === 'warehouse receipt' ||
+      sName === 'warehouse receipts'
+    ) {
+      return { ...s, screenName: 'Receipt From Warehouse', screenUrl: '/indent/warehouse-receipts' };
+    }
+    if (
+      sUrl === '/special-receipt' ||
+      sUrl.includes('spfacilityreceiptsother') ||
+      sUrl.includes('spfacilityreceiptother') ||
+      sName === 'special receipt'
+    ) {
+      return { ...s, screenName: 'Special Receipt', screenUrl: '/special-receipt' };
+    }
+    if (
+      sUrl === '/inter-facility-receipt' ||
+      sUrl.includes('inter-facility-receipt') ||
+      sUrl.includes('interfacilityreceipt') ||
+      sName === 'inter facility receipt' ||
+      sName === 'inter facility receipts'
+    ) {
+      return { ...s, screenName: 'Inter Facility Receipt', screenUrl: '/inter-facility-receipt' };
+    }
+    if (
+      sUrl === '/ward-issues' ||
+      sUrl.includes('/ward-issues/') ||
+      (sUrl.includes('wardissue') && !sUrl.includes('ayush')) ||
+      sName === 'ward issue' ||
+      sName === 'ward issues'
+    ) {
+      return { ...s, screenName: 'Ward Issue', screenUrl: '/ward-issues' };
+    }
+    if (
+      sUrl === '/inter-facility-issue' ||
+      sUrl.includes('interfacilityissuefac') ||
+      sName === 'inter facility issue' ||
+      sName === 'inter facility transfer'
+    ) {
+      return { ...s, screenName: 'Inter Facility Issue', screenUrl: '/inter-facility-issue' };
+    }
+    if (
+      sUrl === '/inter-facility-issue-against-online-indent' ||
+      sUrl.includes('inter-facility-issue-against-online-indent') ||
+      sUrl.includes('interfacilityissueagainstonlineindent') ||
+      sName.includes('issue against facility indent') ||
+      sName.includes('inter facility transfer against online indent') ||
+      sName.includes('inter facility vs indent')
+    ) {
+      return { ...s, screenName: 'Issue Against Facility Indent', screenUrl: '/inter-facility-issue-against-online-indent' };
+    }
+    if (
+      sUrl === '/inter-facility-shc-transfer' ||
+      sUrl.includes('inter-facility-shc-transfer') ||
+      sUrl.includes('shcinterfacilitytransfer') ||
+      sName.includes('issue against shc') ||
+      sName.includes('shc inter facility transfer') ||
+      sName.includes('shc indent issue')
+    ) {
+      return { ...s, screenName: 'Issue Against SHC/AAM Indent', screenUrl: '/inter-facility-shc-transfer' };
+    }
+    if (
+      sUrl === '/masters/facility-wards' ||
+      sUrl.includes('/masters/facility-wards') ||
+      sUrl.includes('facility-wards') ||
+      sUrl.includes('facilitywards') ||
+      (sUrl.includes('facilityward') && !sUrl.includes('issue')) ||
+      ((sName === 'facility ward' || sName === 'facility wards') && !sName.includes('issue'))
+    ) {
+      return { ...s, screenName: 'Facility Wards', screenUrl: '/masters/facility-wards' };
+    }
+    if (
+      sUrl === '/breakage-voucher' ||
+      sUrl.includes('breakage-voucher') ||
+      sUrl.includes('breakagevoucher') ||
+      sName.includes('breakage')
+    ) {
+      return { ...s, screenName: 'Breakage/Damage Issue', screenUrl: '/breakage-voucher' };
+    }
+    if (
+      sUrl === '/expiry-voucher' ||
+      sUrl.includes('expiresfac') ||
+      sUrl.includes('expirefac') ||
+      sName.includes('expire items list') ||
+      sName.includes('expiry voucher') ||
+      sName.includes('expiry & condemnation') ||
+      sName === 'expired'
+    ) {
+      return { ...s, screenName: 'Expiry & Condemnation', screenUrl: '/expiry-voucher' };
+    }
+    if (
+      sUrl === '/return-to-warehouse' ||
+      sUrl.includes('returntowarehouse') ||
+      sName.includes('return to warehouse')
+    ) {
+      return { ...s, screenName: 'Return to Warehouse', screenUrl: '/return-to-warehouse' };
+    }
+    return s;
+  };
+
   const hardcodedModules = [
+    {
+      moduleId: 'master_module',
+      moduleName: 'Master',
+      Icon: Cog6ToothIcon,
+      screens: [
+        { screenId: 'master_facility_wards', screenUrl: '/masters/facility-wards', screenName: 'Facility Wards', canView: true }
+      ]
+    },
+    {
+      moduleId: 'receipt_inward_module',
+      moduleName: 'Receipt/Inward',
+      screens: [
+        { screenId: 'ri_opening_stock', screenUrl: '/opening-stock', screenName: 'Opening Stock', canView: true, alwaysShow: true },
+        { screenId: 'ri_warehouse_receipt', screenUrl: '/indent/warehouse-receipts', screenName: 'Receipt From Warehouse', canView: true },
+        { screenId: 'ri_special_receipt', screenUrl: '/special-receipt', screenName: 'Special Receipt', canView: true, alwaysShow: true },
+        { screenId: 'ri_inter_facility_receipt', screenUrl: '/inter-facility-receipt', screenName: 'Inter Facility Receipt', canView: true }
+      ]
+    },
+    {
+      moduleId: 'issue_outwards_module',
+      moduleName: 'Issue/Outwards',
+      screens: [
+        { screenId: 'io_ward_issue', screenUrl: '/ward-issues', screenName: 'Ward Issue', canView: true },
+        { screenId: 'io_inter_facility_issue', screenUrl: '/inter-facility-issue', screenName: 'Inter Facility Issue', canView: true },
+        { screenId: 'io_inter_facility_vs_indent', screenUrl: '/inter-facility-issue-against-online-indent', screenName: 'Issue Against Facility Indent', canView: true },
+        { screenId: 'io_shc_indent_issue', screenUrl: '/inter-facility-shc-transfer', screenName: 'Issue Against SHC/AAM Indent', canView: true },
+        { screenId: 'io_breakage_damage_issue', screenUrl: '/breakage-voucher', screenName: 'Breakage/Damage Issue', canView: true },
+        { screenId: 'io_expiry_condemnation', screenUrl: '/expiry-voucher', screenName: 'Expiry & Condemnation', canView: true, alwaysShow: true },
+        { screenId: 'io_return_to_warehouse', screenUrl: '/return-to-warehouse', screenName: 'Return to Warehouse', canView: true, alwaysShow: true }
+      ]
+    },
     // ...(isCmhoUser ? [{
     //   moduleId: 'analytical_dashboard_module',
     //   moduleName: 'Analytical Dashboard',
@@ -270,6 +440,9 @@ export default function Sidebar() {
         if (s?.canView === false) {
           if (s?.screenUrl) disabledUrls.add(s.screenUrl.toLowerCase());
           if (s?.screenName) disabledUrls.add(s.screenName.toLowerCase());
+          const normalized = normalizeScreenMapping(s);
+          if (normalized?.screenUrl) disabledUrls.add(normalized.screenUrl.toLowerCase());
+          if (normalized?.screenName) disabledUrls.add(normalized.screenName.toLowerCase());
         }
       });
     });
@@ -283,11 +456,25 @@ export default function Sidebar() {
       return true;
     }).map(m => {
       if (!m || !m.screens) return m;
+      const normalizedModName = /^masters?$/i.test((m.moduleName || '').trim())
+        ? 'Master'
+        : m.moduleName;
       return {
         ...m,
+        moduleName: normalizedModName,
+        Icon: normalizedModName === 'Master' && !m.Icon ? Cog6ToothIcon : m.Icon,
         screens: m.screens.filter(s => {
           // If screen is explicitly deselected/disallowed
           if (s.canView === false) return false;
+
+          const normalized = normalizeScreenMapping(s);
+          const normalizedUrl = (normalized?.screenUrl || '').toLowerCase();
+          if (receiptInwardUrls.has(normalizedUrl) || issueOutwardsUrls.has(normalizedUrl)) {
+            return false;
+          }
+          if (normalizedModName !== 'Master' && masterUrls.has(normalizedUrl)) {
+            return false;
+          }
 
           const url = (s?.screenUrl || '').toLowerCase();
           const name = (s?.screenName || '').toLowerCase();
@@ -353,6 +540,9 @@ export default function Sidebar() {
     const cleanedHardcoded = hardcodedModules.map(m => ({
       ...m,
       screens: (m.screens || []).filter(s => {
+        if (s?.alwaysShow) {
+          return true;
+        }
         if ((isPhc || isDh) && s?.screenId === 'ai_approved_indent_report') {
           return true;
         }
@@ -424,13 +614,7 @@ export default function Sidebar() {
         if (sUrl.includes('ayushdrugwiseaireport') || sName.includes('item wise ai details(dao)')) {
           return { ...s, screenName: 'Item Wise AI Details(DAO)', screenUrl: '/annual-indent/dao-item-wise-ai' };
         }
-        if (sUrl.includes('spfacilityreceiptsother') || sUrl.includes('spfacilityreceiptother') || sName.toLowerCase() === 'special receipt') {
-          return { ...s, screenName: 'Special Receipt', screenUrl: '/special-receipt' };
-        }
-        if (sUrl.includes('expiresfac') || sUrl.includes('expirefac') || sName.toLowerCase().includes('expire items list') || sName.toLowerCase().includes('expiry voucher') || sName.toLowerCase() === 'expired') {
-          return { ...s, screenName: 'Expiry Voucher', screenUrl: '/expiry-voucher' };
-        }
-        return s;
+        return normalizeScreenMapping(s);
       }).filter(Boolean);
 
       if (!moduleMap.has(name)) {
@@ -451,8 +635,24 @@ export default function Sidebar() {
       }
     });
 
-    return Array.from(moduleMap.values());
+    const getModulePriority = (mod) => {
+      const modName = (mod?.moduleName || '').trim().toLowerCase();
+      if (modName === 'master' || modName === 'masters') return 0;
+      if (mod?.moduleId === 'receipt_inward_module' || modName === 'receipt/inward') return 1;
+      if (mod?.moduleId === 'issue_outwards_module' || modName === 'issue/outwards') return 2;
+      return 3;
+    };
+
+    return Array.from(moduleMap.values()).sort((a, b) => getModulePriority(a) - getModulePriority(b));
   }, [menus, hardcodedModules, isHod2Or3, isCmhoUser, isDaoAyushFac, isChcFacility, canViewApprovedIndentReport, isPhc, isDh]);
+
+  const active = (path) => {
+    if (!path) return false;
+    if (path === '/inter-facility-issue-against-online-indent' && location.pathname.startsWith('/inter-facility-issue-online/')) {
+      return true;
+    }
+    return location.pathname === path || location.pathname.startsWith(path + '/');
+  };
 
   useEffect(() => {
     // Keep parent menu open when navigating to one of its sub-items
@@ -461,7 +661,7 @@ export default function Sidebar() {
       allModules.forEach((module) => {
         if (!module || !module.moduleName) return;
         const hasActive = (module.screens || []).some(
-          (sub) => sub?.screenUrl && (location.pathname === sub.screenUrl || location.pathname.startsWith(sub.screenUrl + '/'))
+          (sub) => active(sub?.screenUrl)
         );
         if (hasActive) {
           activeParents[module.moduleName] = true;
@@ -496,21 +696,36 @@ export default function Sidebar() {
     }
   };
 
-  const active = (path) =>
-    path ? (location.pathname === path || location.pathname.startsWith(path + '/')) : false;
-
   // Hardcoded essentials
   const baseMenus = [
-    { path: '/dashboard', label: 'Dashboard', Icon: HomeIcon },
+    { path: '/dashboard', label: 'Dashboard', Icon: HomeIcon }
+  ];
+
+  const bottomMenus = [
     ...(isCmhoUser ? [
       { path: '/aam-facility-performance-monitoring', label: 'AAM Facility Performance Monitoring', Icon: ChartBarIcon }
     ] : []),
-    { path: '/opening-stock', label: 'Opening Stock', Icon: ClipboardDocumentListIcon },
-    { path: '/special-receipt', label: 'Special Receipt', Icon: ClipboardDocumentListIcon },
-    { path: '/expiry-voucher', label: 'Expiry Voucher', Icon: ClipboardDocumentListIcon },
-    { path: '/return-to-warehouse', label: 'Return to Warehouse', Icon: ClipboardDocumentListIcon },
     { path: '/Facility/Reports/FacHoldBatchReport.aspx', label: 'Hold Batches Report', Icon: ClipboardDocumentListIcon }
   ];
+
+  const renderNavLink = (item, extraClass = '') => {
+    const Icon = item.Icon;
+    const isActive = active(item.path);
+    return (
+      <Link
+        key={item.path}
+        to={item.path}
+        title={item.label}
+        className={`flex items-center gap-3 rounded-lg px-2.5 py-2.5 text-sm font-medium transition-all duration-150 ${extraClass}
+          ${isActive
+            ? 'bg-blue-600 text-white shadow-sm'
+            : 'text-gray-400 hover:bg-white/10 hover:text-white'}`}
+      >
+        <Icon className="w-5 h-5 flex-shrink-0" />
+        {!collapsed && <span className="truncate">{item.label}</span>}
+      </Link>
+    );
+  };
 
   return (
     <aside
@@ -564,24 +779,7 @@ export default function Sidebar() {
       {/* Nav links */}
       <nav className="flex flex-col gap-1 px-2 pt-3 pb-4 flex-1 overflow-y-auto">
         {/* Base Menus */}
-        {baseMenus.map((item) => {
-          const Icon = item.Icon;
-          const isActive = active(item.path);
-          return (
-            <Link
-              key={item.path}
-              to={item.path}
-              title={item.label}
-              className={`flex items-center gap-3 rounded-lg px-2.5 py-2.5 text-sm font-medium transition-all duration-150
-                ${isActive
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'text-gray-400 hover:bg-white/10 hover:text-white'}`}
-            >
-              <Icon className="w-5 h-5 flex-shrink-0" />
-              {!collapsed && <span className="truncate">{item.label}</span>}
-            </Link>
-          );
-        })}
+        {baseMenus.map((item) => renderNavLink(item))}
 
         {/* Loading State */}
         {loading && !collapsed && (
@@ -654,6 +852,9 @@ export default function Sidebar() {
             </div>
           );
         })}
+
+        {/* Additional Standalone Links */}
+        {bottomMenus.map((item) => renderNavLink(item, 'mt-1'))}
 
       </nav>
     </aside>

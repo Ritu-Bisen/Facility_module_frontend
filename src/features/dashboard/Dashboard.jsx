@@ -90,50 +90,69 @@ export default function Dashboard() {
   }, [user]);
 
   useEffect(() => {
-    if (user?.facilityId) {
-      const fetchPendingReceipts = async () => {
-        try {
-          const finRes = await getFinancialYears();
-          if (finRes.success && Array.isArray(finRes.data) && finRes.data.length > 0) {
-            const today = new Date();
-            const currentYear = today.getFullYear();
-            const currentMonth = today.getMonth(); // 0 = Jan, 3 = Apr
-            let finYearString = currentMonth >= 3 ? `${currentYear}-${currentYear + 1}` : `${currentYear - 1}-${currentYear}`;
-            const defaultYearObj = finRes.data.find(y => 
-              y && (y.year === finYearString || 
-              y.year === finYearString.replace(/20/g, '') ||
-              (y.year && y.year.includes(finYearString.split('-')[0].slice(-2) + '-' + finYearString.split('-')[1].slice(-2))))
+    if (!user?.facilityId) {
+      setLoadingPendingReceipts(false);
+      setLoadingShcPendingIndents(false);
+      return;
+    }
+
+    const fetchYearBasedPendingData = async () => {
+      try {
+        const finRes = await getFinancialYears();
+        if (finRes.success && Array.isArray(finRes.data) && finRes.data.length > 0) {
+          const today = new Date();
+          const currentYear = today.getFullYear();
+          const currentMonth = today.getMonth(); // 0 = Jan, 3 = Apr
+          const finYearString = currentMonth >= 3 ? `${currentYear}-${currentYear + 1}` : `${currentYear - 1}-${currentYear}`;
+          const defaultYearObj = finRes.data.find(y =>
+            y && (y.year === finYearString ||
+            y.year === finYearString.replace(/20/g, '') ||
+            (y.year && y.year.includes(finYearString.split('-')[0].slice(-2) + '-' + finYearString.split('-')[1].slice(-2))))
+          );
+          const yearId = defaultYearObj ? defaultYearObj.id : finRes.data[0].id;
+          setPendingReceiptsYearId(yearId);
+
+          const [indentsRes, shcIndentsRes] = await Promise.all([
+            getWarehouseIndents(yearId).catch((err) => {
+              console.error('Failed to fetch pending receipts', err);
+              return null;
+            }),
+            getShcIndents(user.facilityId, yearId, 'I').catch((err) => {
+              console.error('Failed to fetch AAM/SHC indents approval', err);
+              return null;
+            })
+          ]);
+
+          if (indentsRes?.success && Array.isArray(indentsRes.data)) {
+            const pendingItems = indentsRes.data.filter(i =>
+              i && (i.receiptStatus === 'Yet to be Received' || i.receiptStatus === 'Partial Receipt' || i.receiptStatus === 'Incomplete')
             );
-            const yearId = defaultYearObj ? defaultYearObj.id : finRes.data[0].id;
-            setPendingReceiptsYearId(yearId);
+            setPendingReceiptsCount(pendingItems.length);
+            setPendingReceiptsList(pendingItems);
 
-            const indentsRes = await getWarehouseIndents(yearId);
-            if (indentsRes.success && Array.isArray(indentsRes.data)) {
-              const pendingItems = indentsRes.data.filter(i => 
-                i && (i.receiptStatus === 'Yet to be Received' || i.receiptStatus === 'Partial Receipt' || i.receiptStatus === 'Incomplete')
-              );
-              setPendingReceiptsCount(pendingItems.length);
-              setPendingReceiptsList(pendingItems);
-
-              // Check delivered indents for login popup (non-DME only, only once on login)
-              if (!isDmeFacility(user) && isFromLogin) {
-                const hasDeliveredPending = pendingItems.some(i => Boolean(i.deliveryDate || i.dropDate1 || i.dropDateTime));
-                if (hasDeliveredPending) {
-                  setShowDeliveredWarningModal(true);
-                  // Clear login state after showing once
-                  navigate('.', { replace: true, state: {} });
-                }
+            // Check delivered indents for login popup (non-DME only, only once on login)
+            if (!isDmeFacility(user) && isFromLogin) {
+              const hasDeliveredPending = pendingItems.some(i => Boolean(i.deliveryDate || i.dropDate1 || i.dropDateTime));
+              if (hasDeliveredPending) {
+                setShowDeliveredWarningModal(true);
+                navigate('.', { replace: true, state: {} });
               }
             }
           }
-        } catch (error) {
-          console.error("Failed to fetch pending receipts", error);
-        } finally {
-          setLoadingPendingReceipts(false);
+
+          if (shcIndentsRes?.success && Array.isArray(shcIndentsRes.data)) {
+            setShcPendingIndentsCount(shcIndentsRes.data.length);
+          }
         }
-      };
-      fetchPendingReceipts();
-    }
+      } catch (error) {
+        console.error('Failed to fetch financial years for dashboard', error);
+      } finally {
+        setLoadingPendingReceipts(false);
+        setLoadingShcPendingIndents(false);
+      }
+    };
+
+    fetchYearBasedPendingData();
   }, [user]);
 
   useEffect(() => {
@@ -158,38 +177,6 @@ export default function Dashboard() {
         }
       };
       fetchPendingIndents();
-    }
-  }, [user]);
-
-  useEffect(() => {
-    if (user?.facilityId) {
-      const fetchShcPendingIndents = async () => {
-        try {
-          const finRes = await getFinancialYears();
-          if (finRes.success && Array.isArray(finRes.data) && finRes.data.length > 0) {
-            const today = new Date();
-            const currentYear = today.getFullYear();
-            const currentMonth = today.getMonth();
-            let finYearString = currentMonth >= 3 ? `${currentYear}-${currentYear + 1}` : `${currentYear - 1}-${currentYear}`;
-            const defaultYearObj = finRes.data.find(y => 
-              y && (y.year === finYearString || 
-              y.year === finYearString.replace(/20/g, '') ||
-              (y.year && y.year.includes(finYearString.split('-')[0].slice(-2) + '-' + finYearString.split('-')[1].slice(-2))))
-            );
-            const yearId = defaultYearObj ? defaultYearObj.id : finRes.data[0].id;
-
-            const indentsRes = await getShcIndents(user.facilityId, yearId, 'I');
-            if (indentsRes.success && Array.isArray(indentsRes.data)) {
-              setShcPendingIndentsCount(indentsRes.data.length);
-            }
-          }
-        } catch (error) {
-          console.error("Failed to fetch AAM/SHC indents approval", error);
-        } finally {
-          setLoadingShcPendingIndents(false);
-        }
-      };
-      fetchShcPendingIndents();
     }
   }, [user]);
 
