@@ -2,10 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { 
     getReceiptHeader, getReceiptHeaderInfo, saveReceiptHeader, 
-    getReceiptItems, getReceiptBatches, 
+    getReceiptItems, getReceiptBatches, saveReceiptItem,
     completeFacilityReceipt, deleteFacilityReceipt 
 } from '../api/inFacilityReceiptApi';
-import { getStockLocations, saveReceiptItem } from '../api/warehouseReceiptApi'; // We can reuse locations api for racks
+import { getStockLocations } from '../api/warehouseReceiptApi'; // We can reuse locations api for racks
 import { 
     ArrowLeftIcon, 
     ArrowPathIcon,
@@ -270,10 +270,12 @@ export default function AddInterFacilityReceiptFAC() {
         }
 
         const payload = {
+            facReceiptId: Number(currentFacReceiptId),
             facReceiptItemId: item.facReceiptItemId || null,
             indentItemId: item.indentItemId,
             itemId: item.itemId,
-            receiptQty: inputs.receiptQty,
+            facReceiptAbsQty: Number(inputs.receiptQty),
+            receiptQty: Number(inputs.receiptQty),
             stockLocation: inputs.stockLocation,
             batches: batchesToSave.map(b => ({
                 ...b,
@@ -282,7 +284,7 @@ export default function AddInterFacilityReceiptFAC() {
         };
 
         try {
-            const res = await saveReceiptItem(currentFacReceiptId, payload);
+            const res = await saveReceiptItem(payload);
             if (res.success) {
                 toast.success('Saved successfully!', { id: toastId });
                 
@@ -304,7 +306,7 @@ export default function AddInterFacilityReceiptFAC() {
                 toast.error(res.message || 'Failed to save.', { id: toastId });
             }
         } catch (err) {
-            toast.error('Failed to save.', { id: toastId });
+            toast.error(err?.response?.data?.message || 'Failed to save.', { id: toastId });
         } finally {
             setSavingItemId(null);
         }

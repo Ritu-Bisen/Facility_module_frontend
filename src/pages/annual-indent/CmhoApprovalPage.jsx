@@ -7,10 +7,12 @@ import Footer from '../../components/layout/Footer';
 import axios from '../../api/axios';
 import { useAuth } from '../../hooks/useAuth';
 import Swal from 'sweetalert2';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import { getCurrentAndFutureFinYears } from '../../utils/indentYearHelper';
 import {
   ArrowPathIcon,
-  PrinterIcon,
+  ArrowDownTrayIcon,
   ArrowLeftIcon,
   PlusIcon,
   ArrowsUpDownIcon,
@@ -160,6 +162,7 @@ export default function CmhoApprovalPage() {
   const [summaryReportList, setSummaryReportList] = useState([]);
   const [summaryCategorySortOrder, setSummaryCategorySortOrder] = useState('default');
   const [loadingSummary, setLoadingSummary] = useState(false);
+  const [downloadingKey, setDownloadingKey] = useState(null);
 
   const sortedSummaryReportList = useMemo(
     () => sortRowsByCategory(summaryReportList, summaryCategorySortOrder),
@@ -387,13 +390,224 @@ export default function CmhoApprovalPage() {
     setViewMode('approvalDetails');
   };
 
-  // Handle open summary report (SummaryCMHOApprovalReport.aspx)
-  const openSummaryReport = (finYearOverride) => {
-    if (finYearOverride) {
-      setSelectedFinYear(String(finYearOverride));
+  // Build and directly download CMHO Approval Summary PDF
+  const generateCmhoSummaryPdf = useCallback((rows, meta = {}) => {
+    const sortedRows = sortRowsByCategory(rows, summaryCategorySortOrder);
+    const totalValue = sortedRows.reduce(
+      (sum, r) => sum + (Number(r.cmhoApprovedQty) || 0) * (Number(r.rate) || 0),
+      0
+    );
+
+    const doc = new jsPDF('landscape', 'pt', 'a4');
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const headerBg = [15, 23, 42]; // #0f172a
+
+    // Header Banner
+    doc.setFillColor(...headerBg);
+    doc.rect(24, 20, pageWidth - 48, 44, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    doc.text('CMHO ANNUAL INDENT APPROVAL REPORT', pageWidth / 2, 39, { align: 'center' });
+    doc.setFontSize(8.5);
+    doc.setFont('helvetica', 'normal');
+    doc.text('Chhattisgarh Medical Services Corporation Limited (CGMSC) | Government of Chhattisgarh', pageWidth / 2, 54, { align: 'center' });
+
+    // Meta Details Box
+    const startY = 72;
+    doc.setLineWidth(0.5);
+    doc.setDrawColor(203, 213, 225);
+    doc.setFillColor(248, 250, 252);
+    doc.roundedRect(24, startY, pageWidth - 48, 42, 3, 3, 'FD');
+
+    doc.setFontSize(8.5);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(30, 41, 59);
+
+    const facilityDisplay =
+      user?.facilityName ||
+      user?.firstName ||
+      localStorage.getItem('facilityName') ||
+      'CMHO Office Store';
+    const indentNoText = meta.indentNo || '-';
+    const fyText = meta.finYearLabel || '-';
+    const dispatchNoText = meta.dispatchNo || '-';
+    const dispatchDateText = toDisplayDate(meta.dispatchDate) || '-';
+    const statusText = meta.status || '-';
+
+    doc.text(`Health Facility: ${facilityDisplay}`, 34, startY + 16);
+    doc.text(`Indent No: ${indentNoText}`, 34, startY + 32);
+
+    doc.text(`Financial Year: ${fyText}`, 320, startY + 16);
+    doc.text(`Dispatch No: ${dispatchNoText}`, 320, startY + 32);
+
+    doc.text(`Status: ${statusText}`, 580, startY + 16);
+    doc.text(`Dispatch Date: ${dispatchDateText}`, 580, startY + 32);
+
+    const tableRows = sortedRows.map((row, idx) => {
+      const approvedVal = (Number(row.cmhoApprovedQty) || 0) * (Number(row.rate) || 0);
+      return [
+        idx + 1,
+        row.itemCode || '-',
+        row.itemName || '-',
+        row.categoryName || '-',
+        formatRate(row.rate),
+        Number(row.bmoApr) || 0,
+        Number(row.uphcApr) || 0,
+        Number(row.dhsApr) || 0,
+        Number(row.cmhoApr) || 0,
+        Number(row.chApr) || 0,
+        Number(row.uhwcApr) || 0,
+        Number(row.cmhoApprovedQty) || 0,
+        approvedVal.toFixed(2)
+      ];
+    });
+
+    tableRows.push([
+      {
+        content: 'TOTAL',
+        colSpan: 12,
+        styles: { halign: 'right', fontStyle: 'bold', fillColor: [241, 245, 249], textColor: [15, 23, 42] }
+      },
+      {
+        content: totalValue.toFixed(2),
+        styles: { halign: 'right', fontStyle: 'bold', fillColor: [219, 234, 254], textColor: [30, 58, 138] }
+      }
+    ]);
+
+    autoTable(doc, {
+      startY: startY + 50,
+      margin: { left: 24, right: 24 },
+      tableWidth: pageWidth - 48,
+      head: [[
+        'Sl. No.',
+        'Item Code',
+        'Item Name',
+        'Category',
+        'Rate',
+        'CHC Approved',
+        'UPHC Indent',
+        'DH Indent',
+        'CMHO Indent',
+        'CH Indent',
+        'UHWC Indent',
+        'CMHO Approved',
+        'CMHO Approved Value'
+      ]],
+      body: tableRows,
+      theme: 'grid',
+      styles: {
+        fontSize: 7.2,
+        cellPadding: { top: 3, right: 3, bottom: 3, left: 3 },
+        lineColor: [203, 213, 225],
+        lineWidth: 0.5,
+        valign: 'middle',
+        overflow: 'linebreak'
+      },
+      headStyles: {
+        fillColor: headerBg,
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+        fontSize: 7.2,
+        halign: 'center',
+        valign: 'middle'
+      },
+      columnStyles: {
+        0: { halign: 'center', cellWidth: 28 },
+        1: { halign: 'center', cellWidth: 50, fontStyle: 'bold' },
+        2: { halign: 'left', cellWidth: 165 },
+        3: { halign: 'left', cellWidth: 70 },
+        4: { halign: 'right', cellWidth: 42 },
+        5: { halign: 'right', cellWidth: 52 },
+        6: { halign: 'right', cellWidth: 50 },
+        7: { halign: 'right', cellWidth: 46 },
+        8: { halign: 'right', cellWidth: 50 },
+        9: { halign: 'right', cellWidth: 44 },
+        10: { halign: 'right', cellWidth: 50 },
+        11: { halign: 'right', cellWidth: 58, fontStyle: 'bold' },
+        12: { halign: 'right', cellWidth: 68, fontStyle: 'bold' }
+      }
+    });
+
+    // Signature block after table if space permits
+    let finalY = (doc.lastAutoTable?.finalY || startY + 70) + 28;
+    const pageHeight = doc.internal.pageSize.getHeight();
+    if (finalY + 55 > pageHeight - 25) {
+      doc.addPage();
+      finalY = 48;
     }
-    setViewMode('summaryReport');
-  };
+    doc.setFontSize(8.5);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(30, 41, 59);
+    doc.text('Annual Indent Checked By', 34, finalY);
+    doc.text('Approved By: Head of Institute', pageWidth - 34, finalY, { align: 'right' });
+    doc.setFont('helvetica', 'normal');
+    doc.text('Name: _________________', 34, finalY + 16);
+    doc.text('Designation: ____________', 34, finalY + 28);
+    doc.text('Mobile No: ______________', 34, finalY + 40);
+    doc.text('Name, Seal & Sign', pageWidth - 34, finalY + 34, { align: 'right' });
+
+    const totalPages = doc.internal.getNumberOfPages();
+    for (let i = 1; i <= totalPages; i++) {
+      doc.setPage(i);
+      doc.setFontSize(7.5);
+      doc.setTextColor(148, 163, 184);
+      const footerY = pageHeight - 14;
+      doc.text(`Generated on: ${new Date().toLocaleString('en-IN')}`, 24, footerY);
+      doc.text(`Page ${i} of ${totalPages}`, pageWidth - 24, footerY, { align: 'right' });
+    }
+
+    const rawId = meta.indentNo && meta.indentNo !== '-' ? meta.indentNo : `FY_${fyText}`;
+    const safeFilename = `CMHO_Annual_Indent_${String(rawId).replace(/[/\\?%*:|"<>]/g, '_')}.pdf`;
+    doc.save(safeFilename);
+  }, [summaryCategorySortOrder, user]);
+
+  // Direct PDF download from main table row (or summary report view)
+  const handleDirectDownloadPdf = useCallback(async (row) => {
+    const fyId = String(row?.accYrSetId || selectedFinYear || '');
+    if (!fyId) {
+      Swal.fire('Error', 'Financial Year is required to download report.', 'error');
+      return;
+    }
+
+    const rowKey = `${fyId}_${row?.nocNumber || row?.indentNo || 'row'}`;
+    setDownloadingKey(rowKey);
+    try {
+      const [summaryRes, dispatchRes] = await Promise.all([
+        axios.get('/cmho-annual-indent/summary-report', {
+          params: { districtId, facilityId, finYearId: fyId }
+        }),
+        axios.get('/cmho-annual-indent/dispatch-details', {
+          params: { facilityId, finYearId: fyId }
+        }).catch(() => null)
+      ]);
+
+      const rows = summaryRes.data?.success && Array.isArray(summaryRes.data.data)
+        ? summaryRes.data.data
+        : [];
+
+      if (rows.length === 0) {
+        Swal.fire('No Data', 'No CMHO approval summary items found for this indent.', 'info');
+        return;
+      }
+
+      const fyObj = finYears.find((f) => String(f.accYrSetId) === fyId);
+      const dispatchData = dispatchRes?.data?.success ? dispatchRes.data.data : null;
+
+      generateCmhoSummaryPdf(rows, {
+        indentNo: row?.nocNumber || row?.indentNo || '-',
+        finYearLabel: row?.accYear || fyObj?.accYear || '-',
+        dispatchNo: row?.dispatchNo || dispatchData?.dispatchNo || '-',
+        dispatchDate: row?.dispatchDate || dispatchData?.dispatchDate || '-',
+        status: row?.status === 'Completed' || row?.status === 'C' ? 'Completed' : 'Incomplete'
+      });
+    } catch (err) {
+      console.error('Error downloading CMHO approval PDF:', err);
+      Swal.fire('Error', 'Failed to download CMHO approval PDF. Please try again.', 'error');
+    } finally {
+      setDownloadingKey(null);
+    }
+  }, [districtId, facilityId, selectedFinYear, finYears, generateCmhoSummaryPdf]);
 
   const buildApprovalRow = useCallback((itemId, itemCode, itemName, categoryName, strength, rate, categoryData) => {
     const cat = categoryData || { ...EMPTY_CATEGORY_DATA };
@@ -568,6 +782,19 @@ export default function CmhoApprovalPage() {
       0
     );
   }, [sortedApprovalRows]);
+
+  const { approvedCount, pendingCount } = useMemo(() => {
+    let approved = 0;
+    for (const row of approvalRows) {
+      if (Number(row?.categoryData?.cmhoApprovedQty) > 0) {
+        approved += 1;
+      }
+    }
+    return {
+      approvedCount: approved,
+      pendingCount: approvalRows.length - approved
+    };
+  }, [approvalRows]);
 
   // Approve Single Drug Row (imgBtnAdd_Click)
   const handleApproveSingleRow = async (row) => {
@@ -802,12 +1029,31 @@ export default function CmhoApprovalPage() {
                                 )}
                               </td>
                               <td className="py-2.5 px-4 whitespace-nowrap">
-                                <button
-                                  onClick={() => openSummaryReport(row.accYrSetId)}
-                                  className="font-semibold text-blue-600 hover:text-blue-800 underline cursor-pointer"
-                                >
-                                  Download
-                                </button>
+                                {(() => {
+                                  const fyId = String(row.accYrSetId || selectedFinYear || '');
+                                  const rowKey = `${fyId}_${row.nocNumber || row.indentNo || 'row'}`;
+                                  const isDownloading = downloadingKey === rowKey;
+                                  return (
+                                    <button
+                                      onClick={() => handleDirectDownloadPdf(row)}
+                                      disabled={isDownloading}
+                                      className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:text-blue-800 underline cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                                      title="Download Annual Indent PDF"
+                                    >
+                                      {isDownloading ? (
+                                        <>
+                                          <ArrowPathIcon className="w-3.5 h-3.5 animate-spin" />
+                                          <span>Downloading...</span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <ArrowDownTrayIcon className="w-3.5 h-3.5" />
+                                          <span>Download</span>
+                                        </>
+                                      )}
+                                    </button>
+                                  );
+                                })()}
                               </td>
                             </tr>
                           ))
@@ -1027,13 +1273,13 @@ export default function CmhoApprovalPage() {
                           </>
                         )}
                       </span>
-                      <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-slate-600">
-                        <span className="w-3 h-3 rounded-xs bg-green-200 border border-green-400 inline-block"></span>
-                        Approved
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-green-800 bg-green-50 border border-green-200 px-2 py-0.5 rounded-md">
+                        <span className="w-2.5 h-2.5 rounded-xs bg-green-400 border border-green-600 inline-block"></span>
+                        <span>Approved ({approvedCount})</span>
                       </span>
-                      <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-slate-600">
-                        <span className="w-3 h-3 rounded-xs bg-red-200 border border-red-400 inline-block"></span>
-                        Pending
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-red-800 bg-red-50 border border-red-200 px-2 py-0.5 rounded-md">
+                        <span className="w-2.5 h-2.5 rounded-xs bg-red-400 border border-red-600 inline-block"></span>
+                        <span>Pending ({pendingCount})</span>
                       </span>
                     </div>
                     {!isFrozen && (
@@ -1051,12 +1297,12 @@ export default function CmhoApprovalPage() {
                     )}
                   </div>
 
-                  <div className="w-full overflow-x-auto">
+                  <div className="w-full overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)]">
                     <table className="w-full text-[11px] text-center border-collapse">
-                      <thead>
+                      <thead className="sticky top-0 z-10 shadow-xs">
                         <tr className="bg-[#0f172a] text-white font-semibold">
                           {!isFrozen && (
-                            <th className="py-2.5 px-2 border border-slate-700" style={{ width: '38px' }}>
+                            <th className="py-2.5 px-2 border border-slate-700 bg-[#0f172a]" style={{ width: '38px' }}>
                               <input
                                 type="checkbox"
                                 checked={allRowsChecked}
@@ -1067,12 +1313,12 @@ export default function CmhoApprovalPage() {
                               />
                             </th>
                           )}
-                          <th className="py-2.5 px-2 border border-slate-700" style={{ width: '40px' }}>Sl. No.</th>
-                          <th className="py-2.5 px-2.5 border border-slate-700 whitespace-nowrap">Item Code</th>
-                          <th className="py-2.5 px-2.5 border border-slate-700 whitespace-nowrap text-left">Item Name</th>
+                          <th className="py-2.5 px-2 border border-slate-700 bg-[#0f172a]" style={{ width: '40px' }}>Sl. No.</th>
+                          <th className="py-2.5 px-2.5 border border-slate-700 bg-[#0f172a] whitespace-nowrap">Item Code</th>
+                          <th className="py-2.5 px-2.5 border border-slate-700 bg-[#0f172a] text-left min-w-[200px]">Item Name / Strength</th>
                           <th
                             onClick={toggleCategorySort}
-                            className="py-2.5 px-2.5 border border-slate-700 whitespace-nowrap text-left cursor-pointer select-none hover:bg-slate-800 transition-colors"
+                            className="py-2.5 px-2.5 border border-slate-700 bg-[#0f172a] whitespace-nowrap text-left cursor-pointer select-none hover:bg-slate-800 transition-colors"
                             title={getCategorySortTitle(categorySortOrder)}
                           >
                             <span className="inline-flex items-center gap-1">
@@ -1080,30 +1326,29 @@ export default function CmhoApprovalPage() {
                               {renderCategorySortIcon(categorySortOrder)}
                             </span>
                           </th>
-                          <th className="py-2.5 px-2.5 border border-slate-700 whitespace-nowrap text-left">Strength</th>
-                          <th className="py-2.5 px-2.5 border border-slate-700 whitespace-nowrap">Rate</th>
-                          <th className="py-2.5 px-2 border border-slate-700">CHC Current Stock</th>
-                          <th className="py-2.5 px-2 border border-slate-700">CHC Estimated Consumption Qty</th>
-                          <th className="py-2.5 px-2 border border-slate-700">CHC Approved Qty</th>
-                          <th className="py-2.5 px-2 border border-slate-700">UPHC Current Stock</th>
-                          <th className="py-2.5 px-2 border border-slate-700">UPHC Estimated Cosumption Qty</th>
-                          <th className="py-2.5 px-2 border border-slate-700">UPHC Indent Qty</th>
-                          <th className="py-2.5 px-2 border border-slate-700">DH Current Stock</th>
-                          <th className="py-2.5 px-2 border border-slate-700">DH Estimated Consumption Qty</th>
-                          <th className="py-2.5 px-2 border border-slate-700">DH Indent Qty</th>
-                          <th className="py-2.5 px-2 border border-slate-700">CMHO Current Stock</th>
-                          <th className="py-2.5 px-2 border border-slate-700">CMHO Estimated Consumption Qty</th>
-                          <th className="py-2.5 px-2 border border-slate-700">CMHO Indent Qty</th>
-                          <th className="py-2.5 px-2 border border-slate-700">CH Current Stock</th>
-                          <th className="py-2.5 px-2 border border-slate-700">CH Estimated Cosumption Qty</th>
-                          <th className="py-2.5 px-2 border border-slate-700">CH Indent Qty</th>
-                          <th className="py-2.5 px-2 border border-slate-700">UHWC Current Stock</th>
-                          <th className="py-2.5 px-2 border border-slate-700">UHWC Estimated Consumption Qty</th>
-                          <th className="py-2.5 px-2 border border-slate-700">UHWC Indent Qty</th>
+                          <th className="py-2.5 px-2.5 border border-slate-700 bg-[#0f172a] whitespace-nowrap">Rate</th>
+                          <th className="py-2.5 px-2 border border-slate-700 bg-[#0f172a]">CHC Current Stock</th>
+                          <th className="py-2.5 px-2 border border-slate-700 bg-[#0f172a]">CHC Estimated Consumption Qty</th>
+                          <th className="py-2.5 px-2 border border-slate-700 bg-[#0f172a]">CHC Approved Qty</th>
+                          <th className="py-2.5 px-2 border border-slate-700 bg-[#0f172a]">UPHC Current Stock</th>
+                          <th className="py-2.5 px-2 border border-slate-700 bg-[#0f172a]">UPHC Estimated Cosumption Qty</th>
+                          <th className="py-2.5 px-2 border border-slate-700 bg-[#0f172a]">UPHC Indent Qty</th>
+                          <th className="py-2.5 px-2 border border-slate-700 bg-[#0f172a]">DH Current Stock</th>
+                          <th className="py-2.5 px-2 border border-slate-700 bg-[#0f172a]">DH Estimated Consumption Qty</th>
+                          <th className="py-2.5 px-2 border border-slate-700 bg-[#0f172a]">DH Indent Qty</th>
+                          <th className="py-2.5 px-2 border border-slate-700 bg-[#0f172a]">CMHO Current Stock</th>
+                          <th className="py-2.5 px-2 border border-slate-700 bg-[#0f172a]">CMHO Estimated Consumption Qty</th>
+                          <th className="py-2.5 px-2 border border-slate-700 bg-[#0f172a]">CMHO Indent Qty</th>
+                          <th className="py-2.5 px-2 border border-slate-700 bg-[#0f172a]">CH Current Stock</th>
+                          <th className="py-2.5 px-2 border border-slate-700 bg-[#0f172a]">CH Estimated Cosumption Qty</th>
+                          <th className="py-2.5 px-2 border border-slate-700 bg-[#0f172a]">CH Indent Qty</th>
+                          <th className="py-2.5 px-2 border border-slate-700 bg-[#0f172a]">UHWC Current Stock</th>
+                          <th className="py-2.5 px-2 border border-slate-700 bg-[#0f172a]">UHWC Estimated Consumption Qty</th>
+                          <th className="py-2.5 px-2 border border-slate-700 bg-[#0f172a]">UHWC Indent Qty</th>
                           <th className="py-2.5 px-3 border border-slate-700 bg-blue-950">CMHO Approved Qty</th>
                           <th className="py-2.5 px-3 border border-slate-700 bg-blue-950 whitespace-nowrap">CMHO Approved Value</th>
                           {!isFrozen && (
-                            <th className="py-2.5 px-2 border border-slate-700" style={{ width: '54px' }}>Actions</th>
+                            <th className="py-2.5 px-2 border border-slate-700 bg-[#0f172a]" style={{ width: '54px' }}>Actions</th>
                           )}
                         </tr>
                       </thead>
@@ -1111,14 +1356,14 @@ export default function CmhoApprovalPage() {
                       <tbody className="divide-y divide-slate-200">
                         {loadingItemData ? (
                           <tr>
-                            <td colSpan={isFrozen ? 26 : 28} className="py-10 text-center text-slate-500 bg-white">
+                            <td colSpan={isFrozen ? 25 : 27} className="py-10 text-center text-slate-500 bg-white">
                               <ArrowPathIcon className="w-5 h-5 animate-spin mx-auto text-blue-600 mb-1.5" />
                               Loading...
                             </td>
                           </tr>
                         ) : sortedApprovalRows.length === 0 ? (
                           <tr>
-                            <td colSpan={isFrozen ? 26 : 28} className="py-8 text-center text-slate-500 bg-white">
+                            <td colSpan={isFrozen ? 25 : 27} className="py-8 text-center text-slate-500 bg-white">
                               No Item found
                             </td>
                           </tr>
@@ -1152,14 +1397,14 @@ export default function CmhoApprovalPage() {
                                 <td className="py-1.5 px-2.5 border border-slate-200 whitespace-nowrap font-mono font-bold text-blue-800" title={row.itemName}>
                                   {row.itemCode || '-'}
                                 </td>
-                                <td className="py-1.5 px-2.5 border border-slate-200 whitespace-nowrap text-left font-medium text-slate-800">
-                                  {row.itemName || '-'}
+                                <td className="py-1.5 px-2.5 border border-slate-200 min-w-[200px] max-w-[280px] whitespace-normal break-words text-left leading-snug">
+                                  <div className="font-medium text-slate-800">{row.itemName || '-'}</div>
+                                  {row.strength && row.strength !== '-' && (
+                                    <div className="text-[10px] text-slate-600 mt-0.5">{row.strength}</div>
+                                  )}
                                 </td>
                                 <td className="py-1.5 px-2.5 border border-slate-200 whitespace-nowrap text-left text-slate-700">
                                   {row.categoryName || '-'}
-                                </td>
-                                <td className="py-1.5 px-2.5 border border-slate-200 whitespace-nowrap text-left text-slate-700">
-                                  {row.strength || '-'}
                                 </td>
                                 <td className="py-1.5 px-2.5 border border-slate-200 whitespace-nowrap font-medium text-slate-800">
                                   {formatRate(row.rate)}
@@ -1221,10 +1466,16 @@ export default function CmhoApprovalPage() {
                         )}
                       </tbody>
                       {!loadingItemData && sortedApprovalRows.length > 0 && (
-                        <tfoot className="bg-slate-100 border-t-2 border-slate-300">
+                        <tfoot className="sticky bottom-0 z-10 bg-slate-100 border-t-2 border-slate-300 shadow-[0_-1px_0_0_#cbd5e1]">
                           <tr className="bg-slate-100 font-bold text-slate-900">
                             <td
-                              colSpan={isFrozen ? 25 : 26}
+                              colSpan={isFrozen ? 3 : 4}
+                              className="py-2 px-3 border border-slate-300 bg-blue-50 text-left text-blue-900 whitespace-nowrap"
+                            >
+                              Total Value: {totalApprovalApprovedValue.toFixed(2)}
+                            </td>
+                            <td
+                              colSpan={21}
                               className="py-2 px-3 border border-slate-300 bg-slate-100 text-right uppercase tracking-wide"
                             >
                               Total
@@ -1262,10 +1513,24 @@ export default function CmhoApprovalPage() {
                   </button>
 
                   <button
-                    onClick={() => window.print()}
+                    onClick={() => {
+                      const fyObj = finYears.find((f) => String(f.accYrSetId) === String(selectedFinYear));
+                      const activeRow = overviewList.find((r) => String(r.accYrSetId) === String(selectedFinYear));
+                      if (summaryReportList.length === 0) {
+                        Swal.fire('No Data', 'No summary items to download.', 'info');
+                        return;
+                      }
+                      generateCmhoSummaryPdf(summaryReportList, {
+                        indentNo: activeRow?.nocNumber || activeRow?.indentNo || '-',
+                        finYearLabel: activeRow?.accYear || fyObj?.accYear || '-',
+                        dispatchNo: dispatchNo || activeRow?.dispatchNo || '-',
+                        dispatchDate: dispatchDate || activeRow?.dispatchDate || '-',
+                        status: isFrozen ? 'Completed' : 'Incomplete'
+                      });
+                    }}
                     className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-xs cursor-pointer"
                   >
-                    <PrinterIcon className="w-4 h-4" />
+                    <ArrowDownTrayIcon className="w-4 h-4" />
                     <span>PDF Download</span>
                   </button>
                 </div>
