@@ -1,115 +1,128 @@
+import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import LoginPage from '../pages/LoginPage';
 import DashboardPage from '../pages/DashboardPage';
 import NotFound from '../pages/NotFound';
 import UnauthorizedPage from '../pages/UnauthorizedPage';
 import ProtectedRoute from './ProtectedRoute';
-import WardIssuesPage from '../pages/WardIssuesPage';
-import AddWardIssuePage from '../pages/AddWardIssuePage';
-import AyushWardIssuePage from '../pages/AyushWardIssuePage';
-import AddAyushWardIssuePage from '../pages/AddAyushWardIssuePage';
-import PrintWardIssuePage from '../pages/PrintWardIssuePage';
 import Header from '../components/layout/Header';
 import Sidebar from '../components/layout/Sidebar';
 import Footer from '../components/layout/Footer';
-import FacilityStockItemWisePage from '../pages/FacilityStockItemWisePage';
-import FacilityStockBatchWise from '../pages/FacilityStockBatchWise';
-import MonthlyIndentPage from '../pages/MonthlyIndentPage';
-import AddMonthlyIndentPage from '../pages/AddMonthlyIndentPage';
-import AddMonthlyIndentMCPage from '../pages/AddMonthlyIndentMCPage';
-import PrintMonthlyIndentPage from '../pages/PrintMonthlyIndentPage';
-import WarehouseStockPage from '../pages/WarehouseStockPage';
-import WarehouseReceiptFAC from '../pages/WarehouseReceiptFAC';
-import FacilityReceiptViewFAC from '../pages/FacilityReceiptViewFAC';
-import NocApprovalPage from '../pages/NocApprovalPage';
-import ShcIndentApprovalFAC from '../pages/ShcIndentApprovalFAC';
-import ShcIndentItemsFAC from '../pages/ShcIndentItemsFAC';
-import InterFacilityIssueFAC from '../pages/InterFacilityIssueFAC';
-import AddInterFacilityIssueFAC from '../pages/AddInterFacilityIssueFAC';
-import InterFacilityReceiptsFAC from '../pages/InterFacilityReceiptsFAC';
-import AddInterFacilityReceiptFAC from '../pages/AddInterFacilityReceiptFAC';
-import BreakageVoucherMain from '../pages/BreakageVoucherMain';
-import BreakageVoucherItems from '../pages/BreakageVoucherItems';
-import PrintBreakageVoucherPage from '../pages/PrintBreakageVoucherPage';
-import StockDashboard from '../pages/StockDashboard';
-import AamFacilityPerformanceMonitoringPage from '../pages/AamFacilityPerformanceMonitoringPage';
-import AnalyticalDashboardPage from '../pages/AnalyticalDashboardPage';
 import { ANALYTICAL_DASHBOARDS } from '../config/analyticalDashboards';
-import FacilityWardsPage from '../pages/FacilityWardsPage';
-import FacilityInformationPage from '../pages/FacilityInformationPage';
-import StorageLocationPage from '../pages/StorageLocationPage';
-import SpLocationPage from '../pages/SpLocationPage';
-import DoctorInformationPage from '../pages/DoctorInformationPage';
-import ShcInterFacilityTransferPage from '../pages/ShcInterFacilityTransferPage';
-import AddShcInterFacilityTransferPage from '../pages/AddShcInterFacilityTransferPage';
-import AddShcIssueDirectPage from '../pages/AddShcIssueDirectPage';
-import IndentToOtherFacilityPage from '../pages/IndentToOtherFacilityPage';
-import AddIndentToOtherFacilityPage from '../pages/AddIndentToOtherFacilityPage';
-import PrintIndentToOtherFacilityPage from '../pages/PrintIndentToOtherFacilityPage';
-import InterFacilityIssueAgainstOnlineIndentPage from '../pages/InterFacilityIssueAgainstOnlineIndentPage';
-import OnlineTransferItemsPage from '../pages/OnlineTransferItemsPage';
-import StockRegisterPage from '../pages/StockRegisterPage';
-import AnnualIndentDistributionPage from '../pages/AnnualIndentDistributionPage';
-import RoleAccessManagementPage from '../pages/RoleAccessManagementPage';
 
-import FacHoldBatchReport from '../pages/FacHoldBatchReport';
-import MasBudget from '../pages/local-purchase/MasBudget';
-import LocalSupplierMaster from '../pages/local-purchase/LocalSupplierMaster';
-import ContractsPage from '../pages/local-purchase/ContractsPage';
-import AddContractPage from '../pages/local-purchase/AddContractPage';
-import TenderEntryPage from '../pages/local-purchase/TenderEntryPage';
-import SupplyOrdersPage from '../pages/local-purchase/SupplyOrdersPage';
-import AddSupplyOrderPage from '../pages/local-purchase/AddSupplyOrderPage';
-import AyushLocalPurchasePage from '../pages/local-purchase/AyushLocalPurchasePage';
-import AddAyushLocalPurchasePage from '../pages/local-purchase/AddAyushLocalPurchasePage';
-import ReceiptsFromSupplierPage from '../pages/local-purchase/ReceiptsFromSupplierPage';
-import ReceiptPage from '../pages/local-purchase/ReceiptPage';
-import LocalItemsPage from '../pages/local-purchase/LocalItemsPage';
-import NocCancellationPage from '../pages/local-purchase/NocCancellationPage';
-import NocCancellationItemsPage from '../pages/local-purchase/NocCancellationItemsPage';
-import NocLpDetailsPage from '../pages/local-purchase/NocLpDetailsPage';
-import PoAgainstNocPage from '../pages/local-purchase/PoAgainstNocPage';
-import McHospitalAiVsIssuancePage from '../pages/annual-indent/McHospitalAiVsIssuancePage';
-import MedicalCollegeAiPage from '../pages/annual-indent/MedicalCollegeAiPage';
-import DownloadAiFormatPage from '../pages/annual-indent/DownloadAiFormatPage';
-import DownloadNonEdlFormatPage from '../pages/annual-indent/DownloadNonEdlFormatPage';
-import DownloadReagentNonEdlFormatPage from '../pages/annual-indent/DownloadReagentNonEdlFormatPage';
-import UploadForwardIndentPage from '../pages/annual-indent/UploadForwardIndentPage';
-import UploadForwardDhIndentPage from '../pages/annual-indent/UploadForwardDhIndentPage';
-import UploadForwardNonEdlIndentPage from '../pages/annual-indent/UploadForwardNonEdlIndentPage';
-import UploadForwardReagentIndentPage from '../pages/annual-indent/UploadForwardReagentIndentPage';
-import CreateReagentAnnualIndentPage from '../pages/annual-indent/CreateReagentAnnualIndentPage';
-import CreateNonEdlAnnualIndentPage from '../pages/annual-indent/CreateNonEdlAnnualIndentPage';
-import CreateAnnualIndentPage from '../pages/annual-indent/CreateAnnualIndentPage';
-import CreateAnnualIndentAyushPage from '../pages/annual-indent/CreateAnnualIndentAyushPage';
-import CreateAnnualIndentDhPage from '../pages/annual-indent/CreateAnnualIndentDhPage';
-import DaoApprovalPage from '../pages/annual-indent/DaoApprovalPage';
-import ChcApprovalPage from '../pages/annual-indent/ChcApprovalPage';
-import ChcStatusReportPage from '../pages/annual-indent/ChcStatusReportPage';
-import DaoStatusReportPage from '../pages/annual-indent/DaoStatusReportPage';
-import CmhoStatusReportPage from '../pages/annual-indent/CmhoStatusReportPage';
-import CmhoApprovalPage from '../pages/annual-indent/CmhoApprovalPage';
-import BmoApprovedStatusPage from '../pages/annual-indent/BmoApprovedStatusPage';
-import CmhoPreapprovalReportPage from '../pages/annual-indent/CmhoPreapprovalReportPage';
-import ApprovedIndentReportPage from '../pages/annual-indent/ApprovedIndentReportPage';
-import ChcPreapprovalReportPage from '../pages/annual-indent/ChcPreapprovalReportPage';
-import DaoItemWiseAiPage from '../pages/annual-indent/DaoItemWiseAiPage';
-import CgmscReceiptDrugWisePage from '../pages/reports/CgmscReceiptDrugWisePage';
-import CgmscReceiptBatchWisePage from '../pages/reports/CgmscReceiptBatchWisePage';
-import DateWiseFacilityIssuePage from '../pages/reports/DateWiseFacilityIssuePage';
-import ReturnToWarehousePage from '../pages/return-to-warehouse/ReturnToWarehousePage';
-import ReturnToWarehouseItemsPage from '../pages/return-to-warehouse/ReturnToWarehouseItemsPage';
-import FreezRcDetailsPage from '../pages/reagent-indent/FreezRcDetailsPage';
-import ReagentIndentWarehousePage from '../pages/reagent-indent/ReagentIndentWarehousePage';
-import AddReagentIndentPage from '../pages/reagent-indent/AddReagentIndentPage';
-import ProgramIndentListPage from '../pages/program-indent/ProgramIndentListPage';
-import CreateProgramIndentPage from '../pages/program-indent/CreateProgramIndentPage';
-import OpeningStockPage from '../pages/OpeningStockPage';
-import FacilityReceiptManualPage from '../pages/FacilityReceiptManualPage';
-import SpecialReceiptListPage from '../pages/SpecialReceiptListPage';
-import SpecialReceiptEntryPage from '../pages/SpecialReceiptEntryPage';
-import ExpiryVoucherListPage from '../pages/ExpiryVoucherListPage';
-import ExpiryVoucherEntryPage from '../pages/ExpiryVoucherEntryPage';
+const WardIssuesPage = lazy(() => import('../pages/WardIssuesPage'));
+const AddWardIssuePage = lazy(() => import('../pages/AddWardIssuePage'));
+const AyushWardIssuePage = lazy(() => import('../pages/AyushWardIssuePage'));
+const AddAyushWardIssuePage = lazy(() => import('../pages/AddAyushWardIssuePage'));
+const PrintWardIssuePage = lazy(() => import('../pages/PrintWardIssuePage'));
+const FacilityStockItemWisePage = lazy(() => import('../pages/FacilityStockItemWisePage'));
+const FacilityStockBatchWise = lazy(() => import('../pages/FacilityStockBatchWise'));
+const MonthlyIndentPage = lazy(() => import('../pages/MonthlyIndentPage'));
+const AddMonthlyIndentPage = lazy(() => import('../pages/AddMonthlyIndentPage'));
+const AddMonthlyIndentMCPage = lazy(() => import('../pages/AddMonthlyIndentMCPage'));
+const PrintMonthlyIndentPage = lazy(() => import('../pages/PrintMonthlyIndentPage'));
+const WarehouseStockPage = lazy(() => import('../pages/WarehouseStockPage'));
+const WarehouseReceiptFAC = lazy(() => import('../pages/WarehouseReceiptFAC'));
+const FacilityReceiptViewFAC = lazy(() => import('../pages/FacilityReceiptViewFAC'));
+const NocApprovalPage = lazy(() => import('../pages/NocApprovalPage'));
+const ShcIndentApprovalFAC = lazy(() => import('../pages/ShcIndentApprovalFAC'));
+const ShcIndentItemsFAC = lazy(() => import('../pages/ShcIndentItemsFAC'));
+const InterFacilityIssueFAC = lazy(() => import('../pages/InterFacilityIssueFAC'));
+const AddInterFacilityIssueFAC = lazy(() => import('../pages/AddInterFacilityIssueFAC'));
+const InterFacilityReceiptsFAC = lazy(() => import('../pages/InterFacilityReceiptsFAC'));
+const AddInterFacilityReceiptFAC = lazy(() => import('../pages/AddInterFacilityReceiptFAC'));
+const BreakageVoucherMain = lazy(() => import('../pages/BreakageVoucherMain'));
+const BreakageVoucherItems = lazy(() => import('../pages/BreakageVoucherItems'));
+const PrintBreakageVoucherPage = lazy(() => import('../pages/PrintBreakageVoucherPage'));
+const StockDashboard = lazy(() => import('../pages/StockDashboard'));
+const AamFacilityPerformanceMonitoringPage = lazy(() => import('../pages/AamFacilityPerformanceMonitoringPage'));
+const AnalyticalDashboardPage = lazy(() => import('../pages/AnalyticalDashboardPage'));
+const FacilityWardsPage = lazy(() => import('../pages/FacilityWardsPage'));
+const FacilityInformationPage = lazy(() => import('../pages/FacilityInformationPage'));
+const StorageLocationPage = lazy(() => import('../pages/StorageLocationPage'));
+const SpLocationPage = lazy(() => import('../pages/SpLocationPage'));
+const DoctorInformationPage = lazy(() => import('../pages/DoctorInformationPage'));
+const ShcInterFacilityTransferPage = lazy(() => import('../pages/ShcInterFacilityTransferPage'));
+const AddShcInterFacilityTransferPage = lazy(() => import('../pages/AddShcInterFacilityTransferPage'));
+const AddShcIssueDirectPage = lazy(() => import('../pages/AddShcIssueDirectPage'));
+const IndentToOtherFacilityPage = lazy(() => import('../pages/IndentToOtherFacilityPage'));
+const AddIndentToOtherFacilityPage = lazy(() => import('../pages/AddIndentToOtherFacilityPage'));
+const PrintIndentToOtherFacilityPage = lazy(() => import('../pages/PrintIndentToOtherFacilityPage'));
+const InterFacilityIssueAgainstOnlineIndentPage = lazy(() => import('../pages/InterFacilityIssueAgainstOnlineIndentPage'));
+const OnlineTransferItemsPage = lazy(() => import('../pages/OnlineTransferItemsPage'));
+const StockRegisterPage = lazy(() => import('../pages/StockRegisterPage'));
+const AnnualIndentDistributionPage = lazy(() => import('../pages/AnnualIndentDistributionPage'));
+const RoleAccessManagementPage = lazy(() => import('../pages/RoleAccessManagementPage'));
+
+const FacHoldBatchReport = lazy(() => import('../pages/FacHoldBatchReport'));
+const MasBudget = lazy(() => import('../pages/local-purchase/MasBudget'));
+const LocalSupplierMaster = lazy(() => import('../pages/local-purchase/LocalSupplierMaster'));
+const ContractsPage = lazy(() => import('../pages/local-purchase/ContractsPage'));
+const AddContractPage = lazy(() => import('../pages/local-purchase/AddContractPage'));
+const TenderEntryPage = lazy(() => import('../pages/local-purchase/TenderEntryPage'));
+const SupplyOrdersPage = lazy(() => import('../pages/local-purchase/SupplyOrdersPage'));
+const AddSupplyOrderPage = lazy(() => import('../pages/local-purchase/AddSupplyOrderPage'));
+const AyushLocalPurchasePage = lazy(() => import('../pages/local-purchase/AyushLocalPurchasePage'));
+const AddAyushLocalPurchasePage = lazy(() => import('../pages/local-purchase/AddAyushLocalPurchasePage'));
+const ReceiptsFromSupplierPage = lazy(() => import('../pages/local-purchase/ReceiptsFromSupplierPage'));
+const ReceiptPage = lazy(() => import('../pages/local-purchase/ReceiptPage'));
+const LocalItemsPage = lazy(() => import('../pages/local-purchase/LocalItemsPage'));
+const NocCancellationPage = lazy(() => import('../pages/local-purchase/NocCancellationPage'));
+const NocCancellationItemsPage = lazy(() => import('../pages/local-purchase/NocCancellationItemsPage'));
+const NocLpDetailsPage = lazy(() => import('../pages/local-purchase/NocLpDetailsPage'));
+const PoAgainstNocPage = lazy(() => import('../pages/local-purchase/PoAgainstNocPage'));
+const McHospitalAiVsIssuancePage = lazy(() => import('../pages/annual-indent/McHospitalAiVsIssuancePage'));
+const MedicalCollegeAiPage = lazy(() => import('../pages/annual-indent/MedicalCollegeAiPage'));
+const DownloadAiFormatPage = lazy(() => import('../pages/annual-indent/DownloadAiFormatPage'));
+const DownloadNonEdlFormatPage = lazy(() => import('../pages/annual-indent/DownloadNonEdlFormatPage'));
+const DownloadReagentNonEdlFormatPage = lazy(() => import('../pages/annual-indent/DownloadReagentNonEdlFormatPage'));
+const UploadForwardIndentPage = lazy(() => import('../pages/annual-indent/UploadForwardIndentPage'));
+const UploadForwardDhIndentPage = lazy(() => import('../pages/annual-indent/UploadForwardDhIndentPage'));
+const UploadForwardNonEdlIndentPage = lazy(() => import('../pages/annual-indent/UploadForwardNonEdlIndentPage'));
+const UploadForwardReagentIndentPage = lazy(() => import('../pages/annual-indent/UploadForwardReagentIndentPage'));
+const CreateReagentAnnualIndentPage = lazy(() => import('../pages/annual-indent/CreateReagentAnnualIndentPage'));
+const CreateNonEdlAnnualIndentPage = lazy(() => import('../pages/annual-indent/CreateNonEdlAnnualIndentPage'));
+const CreateAnnualIndentPage = lazy(() => import('../pages/annual-indent/CreateAnnualIndentPage'));
+const CreateAnnualIndentAyushPage = lazy(() => import('../pages/annual-indent/CreateAnnualIndentAyushPage'));
+const CreateAnnualIndentDhPage = lazy(() => import('../pages/annual-indent/CreateAnnualIndentDhPage'));
+const DaoApprovalPage = lazy(() => import('../pages/annual-indent/DaoApprovalPage'));
+const ChcApprovalPage = lazy(() => import('../pages/annual-indent/ChcApprovalPage'));
+const ChcStatusReportPage = lazy(() => import('../pages/annual-indent/ChcStatusReportPage'));
+const DaoStatusReportPage = lazy(() => import('../pages/annual-indent/DaoStatusReportPage'));
+const CmhoStatusReportPage = lazy(() => import('../pages/annual-indent/CmhoStatusReportPage'));
+const CmhoApprovalPage = lazy(() => import('../pages/annual-indent/CmhoApprovalPage'));
+const BmoApprovedStatusPage = lazy(() => import('../pages/annual-indent/BmoApprovedStatusPage'));
+const CmhoPreapprovalReportPage = lazy(() => import('../pages/annual-indent/CmhoPreapprovalReportPage'));
+const ApprovedIndentReportPage = lazy(() => import('../pages/annual-indent/ApprovedIndentReportPage'));
+const ChcPreapprovalReportPage = lazy(() => import('../pages/annual-indent/ChcPreapprovalReportPage'));
+const DaoItemWiseAiPage = lazy(() => import('../pages/annual-indent/DaoItemWiseAiPage'));
+const CgmscReceiptDrugWisePage = lazy(() => import('../pages/reports/CgmscReceiptDrugWisePage'));
+const CgmscReceiptBatchWisePage = lazy(() => import('../pages/reports/CgmscReceiptBatchWisePage'));
+const DateWiseFacilityIssuePage = lazy(() => import('../pages/reports/DateWiseFacilityIssuePage'));
+const ReturnToWarehousePage = lazy(() => import('../pages/return-to-warehouse/ReturnToWarehousePage'));
+const ReturnToWarehouseItemsPage = lazy(() => import('../pages/return-to-warehouse/ReturnToWarehouseItemsPage'));
+const FreezRcDetailsPage = lazy(() => import('../pages/reagent-indent/FreezRcDetailsPage'));
+const ReagentIndentWarehousePage = lazy(() => import('../pages/reagent-indent/ReagentIndentWarehousePage'));
+const AddReagentIndentPage = lazy(() => import('../pages/reagent-indent/AddReagentIndentPage'));
+const ProgramIndentListPage = lazy(() => import('../pages/program-indent/ProgramIndentListPage'));
+const CreateProgramIndentPage = lazy(() => import('../pages/program-indent/CreateProgramIndentPage'));
+const OpeningStockPage = lazy(() => import('../pages/OpeningStockPage'));
+const FacilityReceiptManualPage = lazy(() => import('../pages/FacilityReceiptManualPage'));
+const SpecialReceiptListPage = lazy(() => import('../pages/SpecialReceiptListPage'));
+const SpecialReceiptEntryPage = lazy(() => import('../pages/SpecialReceiptEntryPage'));
+const ExpiryVoucherListPage = lazy(() => import('../pages/ExpiryVoucherListPage'));
+const ExpiryVoucherEntryPage = lazy(() => import('../pages/ExpiryVoucherEntryPage'));
+
+function RouteLoader() {
+  return (
+    <div className="flex items-center justify-center h-screen bg-slate-50">
+      <div className="flex flex-col items-center gap-3">
+        <div className="w-10 h-10 border-4 border-slate-200 border-t-emerald-600 rounded-full animate-spin" />
+        <span className="text-xs font-semibold text-slate-500">Loading page...</span>
+      </div>
+    </div>
+  );
+}
 
 function PlaceholderPage({ title, description, children }) {
   return (
@@ -134,7 +147,8 @@ function PlaceholderPage({ title, description, children }) {
 
 export default function AppRoutes() {
   return (
-    <Routes>
+    <Suspense fallback={<RouteLoader />}>
+      <Routes>
       <Route path="/" element={<Navigate to="/login" replace />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/unauthorized" element={<UnauthorizedPage />} />
@@ -1135,6 +1149,7 @@ export default function AppRoutes() {
         </ProtectedRoute>
       } />
       <Route path="*" element={<NotFound />} />
-    </Routes>
+      </Routes>
+    </Suspense>
   );
 }

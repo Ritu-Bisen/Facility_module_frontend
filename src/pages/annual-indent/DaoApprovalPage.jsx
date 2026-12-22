@@ -245,7 +245,16 @@ export default function DaoApprovalPage() {
 
   // Change Approve Qty in local state
   const handleQtyChange = (anualIndentId, val) => {
-    const num = val === '' ? '' : Math.max(0, parseInt(val, 10) || 0);
+    if (val === '') {
+      setItems(prev =>
+        prev.map(item =>
+          item.anualIndentId === anualIndentId ? { ...item, bmoApprovedQty: '' } : item
+        )
+      );
+      return;
+    }
+    const parsed = parseInt(val, 10);
+    const num = Number.isNaN(parsed) ? 0 : Math.max(0, parsed);
     setItems(prev =>
       prev.map(item =>
         item.anualIndentId === anualIndentId ? { ...item, bmoApprovedQty: num } : item
@@ -255,7 +264,10 @@ export default function DaoApprovalPage() {
 
   // Approve Individual Item
   const handleApproveItem = async (row) => {
-    const aprQty = row.bmoApprovedQty !== '' ? Number(row.bmoApprovedQty) : (row.anlQty || 0);
+    const aprQty =
+      row.bmoApprovedQty === '' || row.bmoApprovedQty === undefined || row.bmoApprovedQty === null
+        ? 0
+        : Math.max(0, Number(row.bmoApprovedQty) || 0);
     setSavingRowId(row.anualIndentId);
     try {
       const res = await axios.post('/dao-annual-indent/approve-item', {
@@ -300,13 +312,17 @@ export default function DaoApprovalPage() {
 
     setSavingAll(true);
     try {
+      const normalizedItems = items.map(it => ({
+        anualIndentId: it.anualIndentId,
+        itemId: it.itemId,
+        facilityId: it.facilityId,
+        bmoApprovedQty:
+          it.bmoApprovedQty === '' || it.bmoApprovedQty === undefined || it.bmoApprovedQty === null
+            ? 0
+            : Math.max(0, Number(it.bmoApprovedQty) || 0)
+      }));
       const res = await axios.post('/dao-annual-indent/approve-batch', {
-        items: items.map(it => ({
-          anualIndentId: it.anualIndentId,
-          itemId: it.itemId,
-          facilityId: it.facilityId,
-          bmoApprovedQty: it.bmoApprovedQty !== '' ? Number(it.bmoApprovedQty) : (it.anlQty || 0)
-        })),
+        items: normalizedItems,
         finYearId: selectedFinYear
       });
       if (res.data?.success) {
@@ -318,10 +334,11 @@ export default function DaoApprovalPage() {
           showConfirmButton: false
         });
         setItems(prev =>
-          prev.map(it => ({
+          prev.map((it, idx) => ({
             ...it,
             isApproved: true,
-            cmhoAprStatus: 'Y'
+            cmhoAprStatus: 'Y',
+            bmoApprovedQty: normalizedItems[idx].bmoApprovedQty
           }))
         );
       }
@@ -701,7 +718,7 @@ export default function DaoApprovalPage() {
                       <button
                         type="button"
                         onClick={handleApproveAll}
-                        disabled={savingAll || isCompleted}
+                        disabled={savingAll}
                         className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 transition shadow-xs"
                         title="Approve all facility indents on this page at once"
                       >
@@ -807,9 +824,9 @@ export default function DaoApprovalPage() {
                                     <input
                                       type="number"
                                       min="0"
-                                      value={row.bmoApprovedQty !== undefined ? row.bmoApprovedQty : row.anlQty}
+                                      value={row.bmoApprovedQty !== undefined && row.bmoApprovedQty !== null ? row.bmoApprovedQty : row.anlQty}
                                       onChange={(e) => handleQtyChange(row.anualIndentId, e.target.value)}
-                                      disabled={isCompleted || savingRowId === row.anualIndentId}
+                                      disabled={savingRowId === row.anualIndentId}
                                       className="w-20 px-2 py-1 text-center font-black text-xs border border-slate-300 rounded bg-white shadow-xs focus:ring-2 focus:ring-emerald-500 focus:border-emerald-600 outline-none"
                                     />
                                   </td>
@@ -819,7 +836,7 @@ export default function DaoApprovalPage() {
                                     <button
                                       type="button"
                                       onClick={() => handleApproveItem(row)}
-                                      disabled={isCompleted || savingRowId === row.anualIndentId}
+                                      disabled={savingRowId === row.anualIndentId}
                                       title="Approve Item"
                                       className={`inline-flex items-center justify-center p-1.5 rounded-md font-bold transition shadow-xs ${
                                         isApproved

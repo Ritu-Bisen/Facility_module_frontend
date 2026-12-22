@@ -306,15 +306,24 @@ export default function AddMonthlyIndentMCPage() {
             alert(`An incomplete Monthly Indent (${incNoc.NOCNUMBER || ''}) already exists for this facility. Opening the existing incomplete indent.`);
             setRequestNo(incNoc.NOCNUMBER || incNoc.nocNumber);
             setEditNocIdInternal(incNoc.NOCID);
-            const nocRes = await api.get(`/monthly-indent/${incNoc.NOCID}`);
-            const noc = nocRes.data;
-            if (noc) {
+            if (incNoc.ACCYRSETID || incNoc.PROGRAMID) {
               setForm({
-                finYear: noc.ACCYRSETID || noc.accYrSetId,
-                reqDate: parseToIsoDate(noc.NOCDATE || noc.nocDate) || today,
-                programId: noc.PROGRAMID || noc.programId
+                finYear: incNoc.ACCYRSETID || incNoc.accYrSetId,
+                reqDate: parseToIsoDate(incNoc.NOCDATE || incNoc.nocDate) || today,
+                programId: incNoc.PROGRAMID || incNoc.programId
               });
               await fetchItems(incNoc.NOCID);
+            } else {
+              const nocRes = await api.get(`/monthly-indent/${incNoc.NOCID}`);
+              const noc = nocRes.data;
+              if (noc) {
+                setForm({
+                  finYear: noc.ACCYRSETID || noc.accYrSetId,
+                  reqDate: parseToIsoDate(noc.NOCDATE || noc.nocDate) || today,
+                  programId: noc.PROGRAMID || noc.programId
+                });
+                await fetchItems(incNoc.NOCID);
+              }
             }
             navigate(`?nocId=${incNoc.NOCID}`, { replace: true });
             return;

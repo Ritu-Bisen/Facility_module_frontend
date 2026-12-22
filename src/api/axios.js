@@ -93,4 +93,74 @@ api.interceptors.response.use(
   }
 );
 
+const STATIC_CACHE_TTL_MS = 5 * 60 * 1000;
+const STATIC_CACHEABLE_PATHS = new Set([
+  '/ward-issue/acc-years',
+  '/monthly-indent/programs',
+  '/monthly-indent/item-categories',
+  '/monthly-indent/item-types',
+  '/monthly-indent/all-drugs',
+  '/items/drugs',
+  '/items/types',
+  '/dao-annual-indent/fin-years',
+  '/dao-annual-indent/categories',
+  '/shc-inter-facility-transfers/fin-years',
+  '/facility-access/my-menus',
+]);
+
+const staticGetCache = new Map();
+const staticInflightGets = new Map();
+let cachedTokenSnapshot = null;
+
+function clearStaticGetCache() {
+  staticGetCache.clear();
+  staticInflightGets.clear();
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('session-expired', clearStaticGetCache);
+}
+
+const origGet = api.get.bind(api);
+api.get = function cachedGet(url, config) {
+  const token = localStorage.getItem('accessToken') || null;
+  if (token !== cachedTokenSnapshot) {
+    cachedTokenSnapshot = token;
+    clearStaticGetCache();
+  }
+
+  const normalizedPath = typeof url === 'string' ? url.split('?')[0] : '';
+  const hasParams = Boolean(config?.params && Object.keys(config.params).length > 0);
+  if (!hasParams && STATIC_CACHEABLE_PATHS.has(normalizedPath)) {
+    const now = Date.now();
+    const hit = staticGetCache.get(url);
+    if (hit && hit.expiresAt > now) {
+      const clonedData = Array.isArray(hit.res.data) ? [...hit.res.data] : hit.res.data;
+      return Promise.resolve({ ...hit.res, data: clonedData });
+    }
+    if (staticInflightGets.has(url)) {
+      return staticInflightGets.get(url).then((res) => ({
+        ...res,
+        data: Array.isArray(res.data) ? [...res.data] : res.data,
+      }));
+    }
+    const reqPromise = origGet(url, config)
+      .then((res) => {
+        staticGetCache.set(url, { res, expiresAt: Date.now() + STATIC_CACHE_TTL_MS });
+        return res;
+      })
+      .finally(() => {
+        staticInflightGets.delete(url);
+      });
+    staticInflightGets.set(url, reqPromise);
+    return reqPromise.then((res) => ({
+      ...res,
+      data: Array.isArray(res.data) ? [...res.data] : res.data,
+    }));
+  }
+
+  return origGet(url, config);
+};
+
+export { clearStaticGetCache };
 export default api;
