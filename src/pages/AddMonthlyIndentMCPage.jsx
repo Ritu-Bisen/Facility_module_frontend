@@ -352,11 +352,12 @@ export default function AddMonthlyIndentMCPage() {
     try {
       const res = await api.post(`/monthly-indent/generate-no`, { facilityId });
       const generatedNo = res.data.nocNumber;
+      const autoNccode = res.data.autoNccode;
       const [year, month, day] = form.reqDate.split('-');
       const formattedDate = `${day}-${month}-${year}`;
 
       const headerRes = await api.post('/monthly-indent/', {
-        accYrSetId: form.finYear, nocNumber: generatedNo, nocDate: formattedDate, programId: form.programId
+        accYrSetId: form.finYear, nocNumber: generatedNo, nocDate: formattedDate, programId: form.programId, autoNccode
       });
 
       setRequestNo(generatedNo);

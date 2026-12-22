@@ -386,6 +386,7 @@ export default function AddMonthlyIndentPage() {
     try {
       const res = await api.post(`/monthly-indent/generate-no`, { facilityId });
       const generatedNo = res.data.nocNumber;
+      const autoNccode = res.data.autoNccode;
 
       const [year, month, day] = form.reqDate.split('-');
       const formattedDate = `${day}-${month}-${year}`;
@@ -394,7 +395,8 @@ export default function AddMonthlyIndentPage() {
         accYrSetId: form.finYear,
         nocNumber: generatedNo,
         nocDate: formattedDate,
-        programId: form.programId
+        programId: form.programId,
+        autoNccode
       });
 
       setRequestNo(generatedNo);
@@ -511,13 +513,6 @@ export default function AddMonthlyIndentPage() {
       return;
     }
 
-    // Exact DHS Rule from CgmsclNocDHS.aspx.cs line 465
-    const whStock = Number(activeItem.whStock) || 0;
-    if (whStock === 0 || reqQty > whStock) {
-      alert('Automatic NOC Process has been blocked, You may Contact/Letter to Central Store DHS with the Requirement.');
-      return;
-    }
-
     setSavingActiveItem(true);
     try {
       const res = await api.post(`/monthly-indent/${editNocIdInternal}/items`, {
@@ -547,6 +542,7 @@ export default function AddMonthlyIndentPage() {
         ESTIMATEDDATE: activeItem.estDate || '-',
         BOOKEDQTY: reqQty,
         APPROVEDQTY: 0,
+        CGMSCLREMARKS: 'Indent Placed',
         STOCKINHAND: activeItem.stockInHand || 0,
         ITEMREMARKS: activeItem.itemRemarks || '',
         REMARKS: activeItem.itemRemarks || '',
@@ -590,12 +586,6 @@ export default function AddMonthlyIndentPage() {
     const unitCount = Number(item.UNITCOUNT) || 1;
     if (reqQty % unitCount !== 0) {
       alert(`Enter Quantity Should be Multiple of ${unitCount}`);
-      return;
-    }
-
-    const whStock = Number(item.WHSTOCK) || 0;
-    if (whStock === 0 || reqQty > whStock) {
-      alert('Automatic NOC Process has been blocked, You may Contact/Letter to Central Store DHS with the Requirement.');
       return;
     }
 
