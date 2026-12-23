@@ -56,6 +56,15 @@ export const saveReceiptItem = async (receiptId, payload) => {
     }
 };
 
+export const saveReceiptItemsBulk = async (receiptId, items) => {
+    try {
+        const response = await axios.post(`/warehouse-receipt/view/${receiptId}/items/bulk`, { items });
+        return response.data;
+    } catch (error) {
+        throw error;
+    }
+};
+
 export const getReceiptBatches = async (indentItemId) => {
     try {
         const response = await axios.get(`/warehouse-receipt/batches/${indentItemId}`);

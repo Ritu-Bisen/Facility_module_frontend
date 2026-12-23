@@ -176,6 +176,13 @@ export default function AddMonthlyIndentMCPage() {
   const [isRowSaving, setIsRowSaving] = useState(false);
   const [editingRowId, setEditingRowId] = useState(null);
   const [editingRowData, setEditingRowData] = useState({});
+  const [urgentModal, setUrgentModal] = useState({
+    open: false,
+    mode: null, // 'create' | 'edit'
+    itemData: null,
+    nocItemId: null,
+    remark: '',
+  });
 
   useEffect(() => {
     api.get('/monthly-indent/item-categories').then(res => setItemCategories(res.data || [])).catch(e => console.error(e));
@@ -450,7 +457,7 @@ export default function AddMonthlyIndentMCPage() {
     }
   };
 
-  const saveRow = async (itemData) => {
+  const saveRow = async (itemData, urgentChoice = null, urgentRemarkText = null) => {
     if (!itemData.itemId || !itemData.requestedQty) {
       alert("Item and Requested Qty are required.");
       return;
@@ -480,7 +487,7 @@ export default function AddMonthlyIndentMCPage() {
 
     setIsRowSaving(true);
     try {
-      await api.post(`/monthly-indent/${editNocIdInternal}/items`, {
+      const res = await api.post(`/monthly-indent/${editNocIdInternal}/items`, {
         itemId: itemData.itemId,
         requestedqty: itemData.requestedQty,
         whStock: itemData.whStock,
@@ -497,12 +504,29 @@ export default function AddMonthlyIndentMCPage() {
         bookedQty: 0,
         bookedFlag: null,
         entry_date: today,
-        balAiQty: itemData.balAiQty
+        balAiQty: itemData.balAiQty,
+        isMC: true,
+        urgentNoc: urgentChoice,
+        urgentRemark: urgentRemarkText,
       });
+
+      if (res.data?.requiresConfirmation) {
+        setUrgentModal({
+          open: true,
+          mode: 'create',
+          itemData,
+          nocItemId: null,
+          remark: itemData.remarks || '',
+        });
+        return;
+      }
+
+      setUrgentModal({ open: false, mode: null, itemData: null, nocItemId: null, remark: '' });
       setIsAdding(false);
       setNewItem(null);
       setSearchFilter('');
-      fetchItems(editNocIdInternal);
+      await fetchItems(editNocIdInternal);
+      alert(res.data?.message || "Save Data successfully");
     } catch (e) {
       console.error(e);
       alert(e.response?.data?.error || "Failed to save item.");
@@ -535,19 +559,46 @@ export default function AddMonthlyIndentMCPage() {
     setEditingRowData({});
   };
 
-  const saveEditedRow = async (nocItemId) => {
+  const saveEditedRow = async (nocItemId, urgentChoice = null, urgentRemarkText = null) => {
     try {
-      await api.put(`/monthly-indent/items/${nocItemId}`, {
+      const res = await api.put(`/monthly-indent/items/${nocItemId}`, {
         requestedqty: editingRowData.requestedQty,
         stockInHand: editingRowData.stockInHand,
-        itemRemarks: editingRowData.remarks
+        itemRemarks: editingRowData.remarks,
+        isMC: true,
+        urgentNoc: urgentChoice,
+        urgentRemark: urgentRemarkText,
       });
+
+      if (res.data?.requiresConfirmation) {
+        setUrgentModal({
+          open: true,
+          mode: 'edit',
+          itemData: null,
+          nocItemId,
+          remark: editingRowData.remarks || '',
+        });
+        return;
+      }
+
+      setUrgentModal({ open: false, mode: null, itemData: null, nocItemId: null, remark: '' });
       setEditingRowId(null);
       setEditingRowData({});
-      fetchItems(editNocIdInternal);
+      await fetchItems(editNocIdInternal);
+      alert(res.data?.message || "Updated successfully");
     } catch (e) {
       console.error(e);
       alert(e.response?.data?.error || "Failed to update item.");
+    }
+  };
+
+  const handleUrgentDecision = async (choice) => {
+    const { mode, itemData, nocItemId, remark } = urgentModal;
+    setUrgentModal((prev) => ({ ...prev, open: false }));
+    if (mode === 'create' && itemData) {
+      await saveRow(itemData, choice, remark);
+    } else if (mode === 'edit' && nocItemId) {
+      await saveEditedRow(nocItemId, choice, remark);
     }
   };
 
@@ -962,6 +1013,56 @@ export default function AddMonthlyIndentMCPage() {
           </main>
         </div>
       </div>
+
+      {urgentModal.open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <div className="bg-white w-[340px] border-[3px] border-[#9BD11F] shadow-2xl rounded overflow-hidden">
+            <div className="bg-[#6B8333] h-[30px] text-white text-center font-bold text-sm leading-[30px]">
+              CGMSC
+            </div>
+            <div className="p-4 space-y-3 text-center text-xs">
+              <div className="font-bold text-slate-800 text-sm">
+                Urgent NOC Required:?
+              </div>
+              <div className="text-left font-bold text-slate-700">
+                Remark :-
+                <textarea
+                  value={urgentModal.remark}
+                  onChange={(e) => setUrgentModal((prev) => ({ ...prev, remark: e.target.value }))}
+                  rows={2}
+                  placeholder="Enter remark"
+                  className="w-full mt-1 p-1.5 border border-slate-300 rounded text-xs font-normal focus:outline-none"
+                />
+              </div>
+            </div>
+            <div className="p-2 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
+              <button
+                type="button"
+                onClick={() => handleUrgentDecision('YES')}
+                disabled={isRowSaving}
+                className="px-4 py-1 bg-[#6B8333] border border-[#9BD11F] text-white font-bold text-xs rounded hover:bg-[#586c2a] transition cursor-pointer disabled:opacity-50"
+              >
+                Yes
+              </button>
+              <button
+                type="button"
+                onClick={() => handleUrgentDecision('NO')}
+                disabled={isRowSaving}
+                className="px-4 py-1 bg-[#9F9F9F] border border-[#9BD11F] text-white font-bold text-xs rounded hover:bg-[#888888] transition cursor-pointer disabled:opacity-50"
+              >
+                No
+              </button>
+              <button
+                type="button"
+                onClick={() => setUrgentModal({ open: false, mode: null, itemData: null, nocItemId: null, remark: '' })}
+                className="px-3 py-1 bg-slate-200 text-slate-700 text-xs rounded hover:bg-slate-300 cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

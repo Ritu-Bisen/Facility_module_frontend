@@ -117,7 +117,7 @@ export default function Dashboard() {
               console.error('Failed to fetch pending receipts', err);
               return null;
             }),
-            getShcIndents(user.facilityId, yearId, 'I').catch((err) => {
+            getShcIndents(user.facilityId, yearId, 'P').catch((err) => {
               console.error('Failed to fetch AAM/SHC indents approval', err);
               return null;
             })
@@ -415,7 +415,7 @@ export default function Dashboard() {
 
         {user?.roleName !== 'DHFAC' && hasMenuAccess('/indent/shc-approval') && (
           <div 
-            onClick={() => navigate('/indent/shc-approval', { state: { statusFilter: 'I' } })}
+            onClick={() => navigate('/indent/shc-approval', { state: { statusFilter: 'P' } })}
             className="bg-white dark:bg-[#1a1d24] rounded-2xl p-6 shadow-sm border border-gray-100 dark:border-gray-800 flex flex-col justify-between cursor-pointer hover:shadow-md hover:border-purple-200 transition-all group"
           >
             <div className="flex justify-between items-start">

@@ -176,6 +176,7 @@ export default function AddMonthlyIndentPage() {
   const [isHeaderEditing, setIsHeaderEditing] = useState(false);
   const [showUrgentModal, setShowUrgentModal] = useState(false);
   const [urgentRemark, setUrgentRemark] = useState('');
+  const [itemUrgentModal, setItemUrgentModal] = useState({ open: false, mode: null, nocItemId: null, remark: '' });
 
   const [itemCategory, setItemCategory] = useState('');
   const [itemType, setItemType] = useState('');
@@ -521,14 +522,32 @@ export default function AddMonthlyIndentPage() {
       return;
     }
 
+    await submitSaveActiveItem(reqQty, unitCount);
+  };
+
+  const submitSaveActiveItem = async (reqQty, unitCount, urgentChoice = null, urgentRemarkText = null) => {
     setSavingActiveItem(true);
     try {
       const res = await api.post(`/monthly-indent/${editNocIdInternal}/items`, {
         itemId: activeItem.itemId,
         requestedqty: reqQty,
         stockInHand: activeItem.stockInHand,
-        itemRemarks: activeItem.itemRemarks
+        itemRemarks: activeItem.itemRemarks,
+        urgentNoc: urgentChoice,
+        urgentRemark: urgentRemarkText
       });
+
+      if (res.data?.requiresConfirmation) {
+        setItemUrgentModal({
+          open: true,
+          mode: 'create',
+          nocItemId: null,
+          remark: activeItem.itemRemarks || ''
+        });
+        return;
+      }
+
+      setItemUrgentModal({ open: false, mode: null, nocItemId: null, remark: '' });
 
       // Prepare optimistic item representation so user sees it right below immediately
       const newSavedItem = {
@@ -582,7 +601,7 @@ export default function AddMonthlyIndentPage() {
   };
 
   // Inline update of saved item
-  const handleUpdateSavedItem = async (nocItemId) => {
+  const handleUpdateSavedItem = async (nocItemId, urgentChoice = null, urgentRemarkText = null) => {
     const reqQty = Number(editingQty);
     if (!reqQty || reqQty <= 0) {
       alert('Please enter a valid Requested Quantity.');
@@ -599,11 +618,23 @@ export default function AddMonthlyIndentPage() {
 
     setUpdatingItemId(nocItemId);
     try {
-      await api.put(`/monthly-indent/items/${nocItemId}`, {
+      const res = await api.put(`/monthly-indent/items/${nocItemId}`, {
         requestedqty: reqQty,
         stockInHand: editingStockInHand,
-        itemRemarks: editingRemarks
+        itemRemarks: editingRemarks,
+        urgentNoc: urgentChoice,
+        urgentRemark: urgentRemarkText
       });
+      if (res.data?.requiresConfirmation) {
+        setItemUrgentModal({
+          open: true,
+          mode: 'edit',
+          nocItemId,
+          remark: editingRemarks || ''
+        });
+        return;
+      }
+      setItemUrgentModal({ open: false, mode: null, nocItemId: null, remark: '' });
       setEditingItemId(null);
       await fetchSavedItems();
       alert('Updated successfully');
@@ -613,6 +644,18 @@ export default function AddMonthlyIndentPage() {
       alert(msg);
     } finally {
       setUpdatingItemId(null);
+    }
+  };
+
+  const handleItemUrgentDecision = async (choice) => {
+    const { mode, nocItemId, remark } = itemUrgentModal;
+    setItemUrgentModal((prev) => ({ ...prev, open: false }));
+    if (mode === 'create' && activeItem) {
+      const reqQty = Number(activeItem.requestedQty);
+      const unitCount = Number(activeItem.unitCount) || 1;
+      await submitSaveActiveItem(reqQty, unitCount, choice, remark);
+    } else if (mode === 'edit' && nocItemId) {
+      await handleUpdateSavedItem(nocItemId, choice, remark);
     }
   };
 
@@ -1424,6 +1467,54 @@ export default function AddMonthlyIndentPage() {
                       <button
                         type="button"
                         onClick={() => setShowUrgentModal(false)}
+                        className="px-3 py-1 bg-slate-200 text-slate-700 text-xs rounded hover:bg-slate-300 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {itemUrgentModal.open && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+                  <div className="bg-white w-[340px] border-[3px] border-[#9BD11F] shadow-2xl rounded overflow-hidden">
+                    <div className="bg-[#6B8333] h-[30px] text-white text-center font-bold text-sm leading-[30px]">
+                      CGMSC
+                    </div>
+                    <div className="p-4 space-y-3 text-center text-xs">
+                      <div className="font-bold text-slate-800 text-sm">
+                        Urgent NOC Required:?
+                      </div>
+                      <div className="text-left font-bold text-slate-700">
+                        Remark :-
+                        <textarea
+                          value={itemUrgentModal.remark}
+                          onChange={(e) => setItemUrgentModal((prev) => ({ ...prev, remark: e.target.value }))}
+                          rows={2}
+                          placeholder="Enter remark"
+                          className="w-full mt-1 p-1.5 border border-slate-300 rounded text-xs font-normal focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                    <div className="p-2 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
+                      <button
+                        type="button"
+                        onClick={() => handleItemUrgentDecision('YES')}
+                        className="px-4 py-1 bg-[#6B8333] border border-[#9BD11F] text-white font-bold text-xs rounded hover:bg-[#586c2a] transition cursor-pointer"
+                      >
+                        Yes
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleItemUrgentDecision('NO')}
+                        className="px-4 py-1 bg-[#9F9F9F] border border-[#9BD11F] text-white font-bold text-xs rounded hover:bg-[#888888] transition cursor-pointer"
+                      >
+                        No
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setItemUrgentModal({ open: false, mode: null, nocItemId: null, remark: '' })}
                         className="px-3 py-1 bg-slate-200 text-slate-700 text-xs rounded hover:bg-slate-300 cursor-pointer"
                       >
                         Cancel

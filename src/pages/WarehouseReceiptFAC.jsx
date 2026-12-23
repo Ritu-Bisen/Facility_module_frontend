@@ -1,11 +1,11 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Header from '../components/layout/Header';
 import Sidebar from '../components/layout/Sidebar';
 import Footer from '../components/layout/Footer';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { getFinancialYears, getWarehouseIndents, getReceiptsByIndent, createWarehouseReceipt, deleteWarehouseReceipt } from '../api/warehouseReceiptApi';
+import { getFinancialYears, getWarehouseIndents, createWarehouseReceipt } from '../api/warehouseReceiptApi';
 import { getDefaultFinYearId } from '../utils/indentYearHelper';
-import { ChevronDownIcon, ChevronUpIcon, PlusCircleIcon, ArrowPathIcon, TrashIcon, XMarkIcon, CalendarDaysIcon } from '@heroicons/react/24/outline';
+import { PlusCircleIcon, ArrowPathIcon, XMarkIcon, CalendarDaysIcon } from '@heroicons/react/24/outline';
 import { toast } from 'react-hot-toast';
 
 export default function WarehouseReceiptFAC() {
@@ -16,7 +16,6 @@ export default function WarehouseReceiptFAC() {
     const [selectedYear, setSelectedYear] = useState('');
     const [indents, setIndents] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [deletingId, setDeletingId] = useState(null);
     
     // Modal states for creating receipt
     const [showCreateModal, setShowCreateModal] = useState(false);
@@ -28,6 +27,7 @@ export default function WarehouseReceiptFAC() {
 
     const [filterPending, setFilterPending] = useState(location.state?.filterPending || false);
     const [filterIndentNo, setFilterIndentNo] = useState(location.state?.filterIndentNo || null);
+    const skipNextYearFetchRef = useRef(false);
 
     const getTodayYMD = () => {
         const today = new Date();
@@ -39,47 +39,96 @@ export default function WarehouseReceiptFAC() {
 
     const parseDateToYMD = (dateStr) => {
         if (!dateStr || dateStr === '-') return '';
-        if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
-        const parts = dateStr.split('-');
-        if (parts.length === 3) {
-            const [day, month, year] = parts;
+        const str = String(dateStr).trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+        const isoMatch = str.match(/^(\d{4}-\d{2}-\d{2})T/);
+        if (isoMatch) return isoMatch[1];
+        const dmyMatch = str.match(/^(\d{1,2})-(\d{1,2})-(\d{4})/);
+        if (dmyMatch) {
+            const [, day, month, year] = dmyMatch;
             return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+        }
+        const dmyShortMatch = str.match(/^(\d{1,2})-(\d{1,2})-(\d{2})(?:\s|$)/);
+        if (dmyShortMatch) {
+            const [, day, month, yr] = dmyShortMatch;
+            return `20${yr}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
         }
         return '';
     };
 
+    const formatYMDToDMY = (ymd) => {
+        if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return ymd || '';
+        const [year, month, day] = ymd.split('-');
+        return `${day}-${month}-${year}`;
+    };
+
+    const getReceiptDateBounds = (indent) => {
+        if (!indent) {
+            return {
+                minYMD: '',
+                minLabel: 'Issue Date',
+                minSourceName: 'Warehouse Issue Date',
+                hasDeliveryDate: false
+            };
+        }
+        const deliveryYMD =
+            parseDateToYMD(indent.deliveryDate) ||
+            parseDateToYMD(indent.dropDateTime) ||
+            parseDateToYMD(indent.dropDate1);
+        const issueYMD = parseDateToYMD(indent.whIssueDate);
+
+        if (deliveryYMD) {
+            const hasFormattedDelivery = indent.deliveryDate && indent.deliveryDate !== '-';
+            return {
+                minYMD: deliveryYMD,
+                minLabel: hasFormattedDelivery ? indent.deliveryDate : formatYMDToDMY(deliveryYMD),
+                minSourceName: 'Delivery Date',
+                hasDeliveryDate: true
+            };
+        }
+
+        const hasFormattedIssue = indent.whIssueDate && indent.whIssueDate !== '-';
+        return {
+            minYMD: issueYMD || '',
+            minLabel: hasFormattedIssue ? indent.whIssueDate : (issueYMD ? formatYMDToDMY(issueYMD) : 'Issue Date'),
+            minSourceName: 'Warehouse Issue Date',
+            hasDeliveryDate: false
+        };
+    };
+
     useEffect(() => {
+        const initialYear = location.state?.selectedYearId || 'current';
+        // Fire financial years and initial indents concurrently to avoid sequential waterfall
         fetchFinYears();
+        fetchIndents(initialYear);
     }, []);
 
     useEffect(() => {
-        if (selectedYear) {
-            fetchIndents(selectedYear);
+        if (!selectedYear) return;
+        if (skipNextYearFetchRef.current) {
+            skipNextYearFetchRef.current = false;
+            return;
         }
+        fetchIndents(selectedYear);
     }, [selectedYear]);
 
     const fetchFinYears = async () => {
-        setLoading(true);
         try {
             const res = await getFinancialYears();
             if (res && res.success && Array.isArray(res.data) && res.data.length > 0) {
                 setFinYears(res.data);
                 const defaultYear = location.state?.selectedYearId || getDefaultFinYearId(res.data, 'id', 'year');
                 if (defaultYear) {
+                    skipNextYearFetchRef.current = true;
                     setSelectedYear(defaultYear);
-                    // Keep loading true until fetchIndents completes for defaultYear
-                    return;
                 }
-                setLoading(false);
             } else {
                 setFinYears([]);
-                setLoading(false);
                 toast.error('Failed to load financial years');
             }
         } catch (error) {
             console.error('Failed to load financial years:', error);
             setFinYears([]);
-            setLoading(false);
             toast.error('Failed to load financial years');
         }
     };
@@ -101,11 +150,11 @@ export default function WarehouseReceiptFAC() {
     const handleOpenCreateModal = (indent) => {
         setSelectedIndent(indent);
         const today = getTodayYMD();
-        const issueYMD = parseDateToYMD(indent.whIssueDate);
-        setMinReceiptDate(issueYMD || '');
+        const { minYMD } = getReceiptDateBounds(indent);
+        setMinReceiptDate(minYMD);
         setMaxReceiptDate(today);
-        // By default, set to current date
-        setReceiptDate(today);
+        // By default, set to current date (clamped to minYMD if needed)
+        setReceiptDate(minYMD && today < minYMD ? minYMD : today);
         setShowCreateModal(true);
     };
 
@@ -115,8 +164,10 @@ export default function WarehouseReceiptFAC() {
             toast.error('Please select a receipt date');
             return;
         }
-        if (minReceiptDate && receiptDate < minReceiptDate) {
-            toast.error(`Receipt date cannot be earlier than Warehouse Issue Date (${selectedIndent.whIssueDate})`);
+        const { minYMD, minLabel, minSourceName } = getReceiptDateBounds(selectedIndent);
+        const effectiveMinDate = minReceiptDate || minYMD;
+        if (effectiveMinDate && receiptDate < effectiveMinDate) {
+            toast.error(`Receipt date cannot be earlier than ${minSourceName} (${minLabel})`);
             return;
         }
         if (maxReceiptDate && receiptDate > maxReceiptDate) {
@@ -137,43 +188,22 @@ export default function WarehouseReceiptFAC() {
             }
         } catch (error) {
             console.error('Error creating receipt:', error);
-            toast.error('Failed to create receipt', { id: toastId });
+            toast.error(error?.response?.data?.message || 'Failed to create receipt', { id: toastId });
         } finally {
             setSubmitting(false);
         }
     };
-
-    const handleDeleteReceipt = async (receiptId, receiptNo) => {
-        if (!window.confirm(`Are you sure you want to delete incomplete receipt "${receiptNo || receiptId}"? This will allow you to create a new receipt.`)) {
-            return;
-        }
-
-        setDeletingId(receiptId);
-        const toastId = toast.loading('Deleting receipt...');
-        try {
-            const res = await deleteWarehouseReceipt(receiptId);
-            if (res.success) {
-                toast.success('Receipt deleted successfully!', { id: toastId });
-                fetchIndents(selectedYear);
-            } else {
-                toast.error(res.message || 'Failed to delete receipt', { id: toastId });
-            }
-        } catch (error) {
-            console.error('Error deleting receipt:', error);
-            toast.error(error?.response?.data?.message || 'Failed to delete receipt', { id: toastId });
-        } finally {
-            setDeletingId(null);
-        }
-    };
-
 
     const getStatusColor = (status) => {
         switch (status) {
             case 'Received':
                 return 'text-green-600 bg-green-50 ring-green-600/20';
             case 'Yet to be Received':
+            case 'Pending':
+            case 'Not Received':
                 return 'text-red-600 bg-red-50 ring-red-600/20';
             case 'Partial Receipt':
+            case 'Partially Received':
                 return 'text-blue-600 bg-blue-50 ring-blue-600/20';
             case 'Completed':
                 return 'text-emerald-700 bg-emerald-50 ring-emerald-600/20';
@@ -184,16 +214,55 @@ export default function WarehouseReceiptFAC() {
         }
     };
 
+    const getIndentReceipts = (indent) => {
+        if (Array.isArray(indent.receipts)) {
+            return indent.receipts;
+        }
+        if (indent.receiptId) {
+            return [{
+                receiptId: indent.receiptId,
+                receiptNo: indent.receiptNo,
+                receiptDate: indent.receiptDate,
+                status: indent.receiptStatus
+            }];
+        }
+        return [];
+    };
+
     const displayedIndents = useMemo(() => {
         let list = indents;
         if (filterPending) {
-            list = list.filter(i => i.receiptStatus === 'Yet to be Received' || i.receiptStatus === 'Partial Receipt' || i.receiptStatus === 'Incomplete');
+            list = list.filter(i =>
+                i.indentReceiptStatus === 'Yet to be Received' ||
+                i.indentReceiptStatus === 'Partial Receipt' ||
+                i.receiptStatus === 'Yet to be Received' ||
+                i.receiptStatus === 'Partial Receipt' ||
+                i.receiptStatus === 'Incomplete' ||
+                (Array.isArray(i.receipts) && i.receipts.some(r => r.status === 'Incomplete'))
+            );
         }
         if (filterIndentNo) {
             list = list.filter(i => String(i.indentNo || '').toLowerCase() === String(filterIndentNo).toLowerCase());
         }
         return list;
     }, [indents, filterPending, filterIndentNo]);
+
+    const selectedReceiptBounds = useMemo(
+        () => getReceiptDateBounds(selectedIndent),
+        [selectedIndent]
+    );
+
+    const receiptDateError = useMemo(() => {
+        if (!selectedIndent || !receiptDate) return '';
+        const effectiveMin = minReceiptDate || selectedReceiptBounds.minYMD;
+        if (effectiveMin && receiptDate < effectiveMin) {
+            return `Receipt date cannot be earlier than ${selectedReceiptBounds.minSourceName} (${selectedReceiptBounds.minLabel})`;
+        }
+        if (maxReceiptDate && receiptDate > maxReceiptDate) {
+            return 'Receipt date cannot be greater than Today';
+        }
+        return '';
+    }, [selectedIndent, receiptDate, minReceiptDate, maxReceiptDate, selectedReceiptBounds]);
 
     return (
     <div className="flex flex-col h-screen bg-slate-50 font-sans">
@@ -269,6 +338,7 @@ export default function WarehouseReceiptFAC() {
                                 <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">WH Issue No</th>
                                 <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">WH Issue Date</th>
                                 <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">Delivery Date</th>
+                                <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">Receipt Status</th>
                                 <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">Receipt No</th>
                                 <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">Receipt Date</th>
                                 <th scope="col" className="whitespace-nowrap px-2 py-3 text-left text-[11px] font-semibold tracking-wider bg-slate-100">Status</th>
@@ -278,7 +348,7 @@ export default function WarehouseReceiptFAC() {
                         <tbody className="divide-y divide-slate-200 bg-white">
                             {loading && displayedIndents.length === 0 ? (
                                 <tr>
-                                    <td colSpan="11" className="px-4 py-16 text-center">
+                                    <td colSpan="12" className="px-4 py-16 text-center">
                                         <div className="flex flex-col items-center justify-center gap-2">
                                             <ArrowPathIcon className="w-7 h-7 text-emerald-500 animate-spin" />
                                             <span className="text-sm text-slate-500 font-medium">Loading table data...</span>
@@ -287,32 +357,75 @@ export default function WarehouseReceiptFAC() {
                                 </tr>
                             ) : displayedIndents.length === 0 ? (
                                 <tr>
-                                    <td colSpan="11" className="px-4 py-8 text-center text-sm text-slate-500">
-                                        No indents found for the selected financial year.
+                                    <td colSpan="12" className="px-4 py-8 text-center text-sm text-slate-500">
+                                        No Warehouse Issue found for selected filter conditions.
                                     </td>
                                 </tr>
                             ) : (
-                                displayedIndents.map((indent, index) => (
-                                    <React.Fragment key={index}>
+                                displayedIndents.map((indent, index) => {
+                                    const receiptsList = getIndentReceipts(indent);
+                                    const canCreateReceipt = indent.canCreateReceipt !== undefined
+                                        ? indent.canCreateReceipt
+                                        : (indent.whStatus === 'C' && receiptsList.length === 0 && indent.indentReceiptStatus !== 'Completed');
+
+                                    return (
+                                    <React.Fragment key={indent.indentId || index}>
                                         <tr className="transition-colors hover:bg-slate-50 bg-white">
                                             <td className="whitespace-nowrap px-2 py-3 text-xs font-medium text-slate-900 text-center">{index + 1}</td>
                                             <td className="whitespace-nowrap px-2 py-3 text-xs text-slate-600">{indent.warehouse}</td>
-                                            <td className="whitespace-nowrap px-2 py-3 text-xs font-medium text-slate-900">{indent.indentNo}</td>
-                                            <td className="whitespace-nowrap px-2 py-3 text-xs text-slate-600">{indent.indentDate}</td>
+                                            <td className="whitespace-nowrap px-2 py-3 text-xs font-medium text-slate-900">{indent.indentNo || '-'}</td>
+                                            <td className="whitespace-nowrap px-2 py-3 text-xs text-slate-600">{indent.indentDate || '-'}</td>
                                             <td className="whitespace-nowrap px-2 py-3 text-xs text-slate-600">{indent.whIssueNo || '-'}</td>
                                             <td className="whitespace-nowrap px-2 py-3 text-xs text-slate-600">{indent.whIssueDate || '-'}</td>
                                             <td className="whitespace-nowrap px-2 py-3 text-xs text-slate-600">{indent.deliveryDate || indent.dropDate1 || indent.dropDateTime || '-'}</td>
-                                            <td className="whitespace-nowrap px-2 py-3 text-xs font-medium text-slate-900">{indent.receiptNo || '-'}</td>
-                                            <td className="whitespace-nowrap px-2 py-3 text-xs text-slate-600">{indent.receiptDate || '-'}</td>
                                             <td className="whitespace-nowrap px-2 py-3 text-xs">
-                                                {indent.receiptStatus === 'Incomplete' && indent.receiptId ? (
-                                                    <button
-                                                        onClick={() => navigate(`/indent/warehouse-receipts/view/${indent.receiptId}`)}
-                                                        className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] sm:text-xs font-semibold ring-1 ring-inset transition-all hover:scale-105 cursor-pointer focus:outline-none ${getStatusColor(indent.receiptStatus)}`}
-                                                        title="Click to complete receipt"
-                                                    >
-                                                        {indent.receiptStatus}
-                                                    </button>
+                                                <span className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] sm:text-xs font-medium ring-1 ring-inset ${getStatusColor(indent.indentReceiptStatus || indent.receiptStatus)}`}>
+                                                    {indent.indentReceiptStatus || indent.receiptStatus || '-'}
+                                                </span>
+                                            </td>
+                                            <td className="whitespace-nowrap px-2 py-3 text-xs font-medium text-slate-900">
+                                                {receiptsList.length > 0 ? (
+                                                    <div className="flex flex-col gap-1">
+                                                        {receiptsList.map((r, rIdx) => (
+                                                            <span key={r.receiptId || rIdx}>{r.receiptNo || '-'}</span>
+                                                        ))}
+                                                    </div>
+                                                ) : '-'}
+                                            </td>
+                                            <td className="whitespace-nowrap px-2 py-3 text-xs text-slate-600">
+                                                {receiptsList.length > 0 ? (
+                                                    <div className="flex flex-col gap-1">
+                                                        {receiptsList.map((r, rIdx) => (
+                                                            <span key={r.receiptId || rIdx}>{r.receiptDate || '-'}</span>
+                                                        ))}
+                                                    </div>
+                                                ) : '-'}
+                                            </td>
+                                            <td className="whitespace-nowrap px-2 py-3 text-xs">
+                                                {receiptsList.length > 0 ? (
+                                                    <div className="flex flex-col items-start gap-1">
+                                                        {receiptsList.map((r, rIdx) => (
+                                                            r.status === 'Incomplete' && r.receiptId ? (
+                                                                <button
+                                                                    key={r.receiptId || rIdx}
+                                                                    onClick={() => navigate(`/indent/warehouse-receipts/view/${r.receiptId}`)}
+                                                                    className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] sm:text-xs font-semibold ring-1 ring-inset transition-all hover:scale-105 cursor-pointer focus:outline-none ${getStatusColor(r.status)}`}
+                                                                    title="Click to complete receipt"
+                                                                >
+                                                                    {r.status}
+                                                                </button>
+                                                            ) : r.status ? (
+                                                                <span
+                                                                    key={r.receiptId || rIdx}
+                                                                    className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] sm:text-xs font-medium ring-1 ring-inset ${getStatusColor(r.status)}`}
+                                                                >
+                                                                    {r.status}
+                                                                </span>
+                                                            ) : (
+                                                                <span key={r.receiptId || rIdx} className="text-slate-400">-</span>
+                                                            )
+                                                        ))}
+                                                    </div>
                                                 ) : (
                                                     <span className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] sm:text-xs font-medium ring-1 ring-inset ${getStatusColor(indent.receiptStatus)}`}>
                                                         {indent.receiptStatus}
@@ -320,29 +433,24 @@ export default function WarehouseReceiptFAC() {
                                                 )}
                                             </td>
                                             <td className="whitespace-nowrap px-2 py-3 text-xs text-center">
-                                                {indent.receiptStatus === 'Completed' && indent.receiptId ? (
-                                                    <button 
-                                                        onClick={() => navigate(`/indent/warehouse-receipts/view/${indent.receiptId}`)}
-                                                        className="text-emerald-600 hover:text-emerald-800 hover:underline focus:outline-none font-bold"
-                                                    >
-                                                        View
-                                                    </button>
-                                                ) : indent.receiptStatus === 'Incomplete' && indent.receiptId ? (
-                                                    <button 
-                                                        onClick={() => handleDeleteReceipt(indent.receiptId, indent.receiptNo)}
-                                                        disabled={deletingId === indent.receiptId}
-                                                        className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 disabled:opacity-50 px-2 py-1 rounded transition-colors border border-red-200"
-                                                        title="Delete incomplete receipt"
-                                                    >
-                                                        {deletingId === indent.receiptId ? (
-                                                            <ArrowPathIcon className="w-3.5 h-3.5 animate-spin" />
-                                                        ) : (
-                                                            <TrashIcon className="w-3.5 h-3.5" />
-                                                        )}
-                                                        Delete
-                                                    </button>
-                                                ) : (!indent.receiptId ? (
-                                                    <button 
+                                                {receiptsList.length > 0 ? (
+                                                    <div className="flex flex-col items-center gap-1">
+                                                        {receiptsList.map((r, rIdx) => (
+                                                            r.status === 'Completed' && r.receiptId ? (
+                                                                <button
+                                                                    key={r.receiptId || rIdx}
+                                                                    onClick={() => navigate(`/indent/warehouse-receipts/view/${r.receiptId}`)}
+                                                                    className="text-emerald-600 hover:text-emerald-800 hover:underline focus:outline-none font-bold"
+                                                                >
+                                                                    View
+                                                                </button>
+                                                            ) : (
+                                                                <span key={r.receiptId || rIdx} />
+                                                            )
+                                                        ))}
+                                                    </div>
+                                                ) : canCreateReceipt ? (
+                                                    <button
                                                         onClick={() => handleOpenCreateModal(indent)}
                                                         className="flex items-center gap-1 text-xs font-semibold text-emerald-600 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 px-2 py-1 rounded transition-colors border border-emerald-200 mx-auto"
                                                     >
@@ -351,11 +459,12 @@ export default function WarehouseReceiptFAC() {
                                                     </button>
                                                 ) : (
                                                     <span className="text-slate-400 font-medium">-</span>
-                                                ))}
+                                                )}
                                             </td>
                                         </tr>
                                     </React.Fragment>
-                                ))
+                                    );
+                                })
                             )}
                         </tbody>
                     </table>
@@ -403,11 +512,15 @@ export default function WarehouseReceiptFAC() {
                             </div>
                             <div className="flex justify-between">
                                 <span className="text-slate-500">WH Issue Date:</span>
-                                <span className="font-bold text-emerald-700">{selectedIndent.whIssueDate || '-'}</span>
+                                <span className={selectedReceiptBounds.hasDeliveryDate ? 'font-semibold text-slate-800' : 'font-bold text-emerald-700'}>
+                                    {selectedIndent.whIssueDate || '-'}
+                                </span>
                             </div>
                             <div className="flex justify-between">
                                 <span className="text-slate-500">Delivery Date:</span>
-                                <span className="font-semibold text-slate-800">{selectedIndent.deliveryDate || selectedIndent.dropDate1 || selectedIndent.dropDateTime || '-'}</span>
+                                <span className={selectedReceiptBounds.hasDeliveryDate ? 'font-bold text-emerald-700' : 'font-semibold text-slate-800'}>
+                                    {selectedIndent.deliveryDate || selectedIndent.dropDate1 || selectedIndent.dropDateTime || '-'}
+                                </span>
                             </div>
                         </div>
 
@@ -421,13 +534,22 @@ export default function WarehouseReceiptFAC() {
                                 min={minReceiptDate || undefined}
                                 max={maxReceiptDate || undefined}
                                 onChange={(e) => setReceiptDate(e.target.value)}
-                                className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 bg-white"
+                                className={`w-full px-3 py-2 border rounded-xl text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 bg-white ${
+                                    receiptDateError
+                                        ? 'border-red-400 focus:ring-red-500 focus:border-red-500'
+                                        : 'border-slate-300 focus:ring-emerald-500 focus:border-emerald-500'
+                                }`}
                                 required
                             />
+                            {receiptDateError && (
+                                <p className="text-[11px] text-red-600 font-medium mt-1">
+                                    {receiptDateError}
+                                </p>
+                            )}
                             <p className="text-[11px] text-slate-500 mt-1.5 flex items-center gap-1">
                                 <CalendarDaysIcon className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                                 <span>
-                                    Allowed from <strong>{selectedIndent.whIssueDate || 'Issue Date'}</strong> up to <strong>Today</strong>
+                                    Allowed from <strong>{selectedReceiptBounds.minLabel}</strong> ({selectedReceiptBounds.hasDeliveryDate ? 'Delivery Date' : 'WH Issue Date'}) up to <strong>Today</strong>
                                 </span>
                             </p>
                         </div>

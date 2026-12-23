@@ -3,13 +3,12 @@ import Header from '../components/layout/Header';
 import Sidebar from '../components/layout/Sidebar';
 import Footer from '../components/layout/Footer';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getReceiptDetails, getStockLocations, saveReceiptItem, getReceiptBatches, completeReceipt, deleteWarehouseReceipt } from '../api/warehouseReceiptApi';
+import { getReceiptDetails, getStockLocations, saveReceiptItemsBulk, getReceiptBatches, completeReceipt, deleteWarehouseReceipt } from '../api/warehouseReceiptApi';
 import { 
     ArrowLeftIcon, 
     ArrowPathIcon,
     CheckCircleIcon,
     DocumentTextIcon,
-    PlusCircleIcon,
     TrashIcon
 } from '@heroicons/react/24/outline';
 import { toast } from 'react-hot-toast';
@@ -24,6 +23,8 @@ export default function FacilityReceiptViewFAC() {
     const [itemInputs, setItemInputs] = useState({});
     const [loadedBatches, setLoadedBatches] = useState({});
     const [completing, setCompleting] = useState(false);
+    const [savingAll, setSavingAll] = useState(false);
+    const [itemFilter, setItemFilter] = useState('all'); // 'all' | 'saved' | 'pending'
 
     useEffect(() => {
         if (receiptId) {
@@ -54,10 +55,8 @@ export default function FacilityReceiptViewFAC() {
                         receiptQty: item.facReceiptItemId ? item.receiptQty : (item.whIssueQty ?? ''),
                         stockLocation: item.stockLocation || ''
                     };
-                    // Pre-load batches from server so location shows immediately
-                    if (item.batches && item.batches.length > 0) {
-                        initialBatches[item.indentItemId] = item.batches;
-                    }
+                    // Pre-load batches from server so expanding or saving never triggers extra requests
+                    initialBatches[item.indentItemId] = Array.isArray(item.batches) ? item.batches : [];
                 });
                 setItemInputs(initialInputs);
                 setLoadedBatches(prev => ({ ...prev, ...initialBatches }));
@@ -135,69 +134,122 @@ export default function FacilityReceiptViewFAC() {
         }));
     };
 
-    const handleSaveItem = async (e, item, overrideReceiptQty = null) => {
-        e.stopPropagation();
-        const inputs = itemInputs[item.indentItemId];
-        const qtyToSave = overrideReceiptQty !== null ? overrideReceiptQty : inputs?.receiptQty;
-
-        if (!inputs || inputs.stockLocation === '') {
-            toast.error('Please select a Stock Location.');
+    const handleReceiptQtyChange = (item, rawValue) => {
+        if (rawValue === '') {
+            handleInputChange(item.indentItemId, 'receiptQty', '');
             return;
         }
-        if (qtyToSave === '' || qtyToSave === undefined || Number(qtyToSave) < 0) {
-            toast.error('Please enter a valid Receipt Quantity.');
+        const maxQty = Number(item.whIssueQty || 0);
+        const numericVal = Number(rawValue);
+        if (!Number.isFinite(numericVal)) return;
+
+        if (numericVal < 0) {
+            toast.error('Receipt Qty cannot be less than 0.');
+            handleInputChange(item.indentItemId, 'receiptQty', 0);
+            return;
+        }
+        if (numericVal > maxQty) {
+            toast.error(`Receipt Qty cannot be greater than Warehouse Issue Quantity (${maxQty}).`);
+            handleInputChange(item.indentItemId, 'receiptQty', maxQty);
+            return;
+        }
+        handleInputChange(item.indentItemId, 'receiptQty', rawValue);
+    };
+
+    const handleSaveAll = async () => {
+        if (savingAll || completing) return;
+        const allItems = details?.items || [];
+
+        // Only consider items where user selected a Stock Location
+        const itemsWithLocation = allItems.filter((item) => {
+            const loc = itemInputs[item.indentItemId]?.stockLocation;
+            return loc !== undefined && loc !== null && String(loc).trim() !== '';
+        });
+
+        if (itemsWithLocation.length === 0) {
+            toast.error('Please select a Stock Location for at least one item.');
             return;
         }
 
-        const toastId = toast.loading('Saving...');
-
-        // Ensure batches are loaded before saving so they get their location set
-        let batchesToSave = loadedBatches[item.indentItemId];
-        if (!batchesToSave) {
-            try {
-                const bRes = await getReceiptBatches(item.indentItemId);
-                if (bRes.success) {
-                    batchesToSave = bRes.data;
-                    setLoadedBatches(prev => ({ ...prev, [item.indentItemId]: bRes.data }));
-                } else {
-                    batchesToSave = [];
-                }
-            } catch (err) {
-                batchesToSave = [];
+        // Validate Receipt Qty <= Warehouse Issue Quantity for all selected items
+        for (const item of itemsWithLocation) {
+            const inputs = itemInputs[item.indentItemId];
+            const rawQty = inputs?.receiptQty;
+            const maxQty = Number(item.whIssueQty || 0);
+            if (rawQty === '' || rawQty === undefined || rawQty === null || !Number.isFinite(Number(rawQty))) {
+                toast.error(`Please enter a valid Receipt Qty for ${item.itemCode || item.itemName}.`);
+                return;
+            }
+            const qtyNum = Number(rawQty);
+            if (qtyNum < 0) {
+                toast.error(`Receipt Qty for ${item.itemCode || item.itemName} cannot be negative.`);
+                return;
+            }
+            if (qtyNum > maxQty) {
+                toast.error(`Receipt Qty for ${item.itemCode || item.itemName} cannot be greater than Warehouse Issue Quantity (${maxQty}).`);
+                return;
             }
         }
 
-        const payload = {
-            facReceiptItemId: item.facReceiptItemId || null,
-            indentItemId: item.indentItemId,
-            itemId: item.itemId,
-            receiptQty: Number(qtyToSave),
-            stockLocation: Number(inputs.stockLocation),
-            batches: batchesToSave || []
-        };
+        // Save items that are unsaved or have modified qty / stock location
+        const itemsToSave = itemsWithLocation.filter((item) => {
+            const inputs = itemInputs[item.indentItemId];
+            const isAlreadySaved = Boolean(item.facReceiptItemId && item.stockLocationName && item.stockLocationName !== '-');
+            if (!isAlreadySaved) return true;
+            const locChanged = String(inputs.stockLocation) !== String(item.stockLocation || '');
+            const qtyChanged = Number(inputs.receiptQty) !== Number(item.receiptQty);
+            return locChanged || qtyChanged;
+        });
 
+        if (itemsToSave.length === 0) {
+            toast.success('All items with selected Stock Location are already saved.');
+            return;
+        }
+
+        setSavingAll(true);
+        const toastId = toast.loading(`Saving ${itemsToSave.length} item(s)...`);
         try {
-            const res = await saveReceiptItem(receiptId, payload);
+            const payloadItems = await Promise.all(
+                itemsToSave.map(async (item) => {
+                    const inputs = itemInputs[item.indentItemId];
+                    let batchesToSave = loadedBatches[item.indentItemId];
+                    if (!batchesToSave) {
+                        try {
+                            const bRes = await getReceiptBatches(item.indentItemId);
+                            batchesToSave = bRes.success ? bRes.data : [];
+                        } catch {
+                            batchesToSave = [];
+                        }
+                    }
+                    return {
+                        facReceiptItemId: item.facReceiptItemId || null,
+                        indentItemId: item.indentItemId,
+                        itemId: item.itemId,
+                        receiptQty: Number(inputs.receiptQty),
+                        stockLocation: Number(inputs.stockLocation),
+                        batches: batchesToSave || []
+                    };
+                })
+            );
+
+            const res = await saveReceiptItemsBulk(receiptId, payloadItems);
             if (res.success) {
-                const allNowSaved = (details?.items || []).every(
-                    i => i.indentItemId === item.indentItemId || (i.facReceiptItemId && i.stockLocationName && i.stockLocationName !== '-')
-                );
-                toast.success(
-                    allNowSaved ? 'Saved successfully! Click "Complete Receipt" to finalize.' : 'Saved successfully!',
-                    { id: toastId }
-                );
-                // Clear batch cache so re-fetch shows updated location
-                setLoadedBatches(prev => {
+                toast.success(res.message || `${payloadItems.length} item(s) saved successfully!`, { id: toastId });
+                setLoadedBatches((prev) => {
                     const copy = { ...prev };
-                    delete copy[item.indentItemId];
+                    itemsToSave.forEach((it) => {
+                        delete copy[it.indentItemId];
+                    });
                     return copy;
                 });
                 fetchReceiptDetails(receiptId);
             } else {
-                toast.error(res.message || 'Failed to save.', { id: toastId });
+                toast.error(res.message || 'Failed to save items.', { id: toastId });
             }
         } catch (err) {
-            toast.error('Failed to save.', { id: toastId });
+            toast.error(err?.response?.data?.message || 'Failed to save items.', { id: toastId });
+        } finally {
+            setSavingAll(false);
         }
     };
 
@@ -228,9 +280,17 @@ export default function FacilityReceiptViewFAC() {
     }
 
     const { header, items } = details;
-    const allItemsSaved = items.length > 0 && items.every(
-        item => item.facReceiptItemId && item.stockLocationName && item.stockLocationName !== '-'
-    );
+    const isItemSaved = (item) => Boolean(item.facReceiptItemId && item.stockLocationName && item.stockLocationName !== '-');
+    const pendingItems = items.filter((item) => !isItemSaved(item));
+    const savedItems = items.filter(isItemSaved);
+    const savedItemsCount = savedItems.length;
+    const pendingItemsCount = pendingItems.length;
+    const allItemsSaved = items.length > 0 && pendingItemsCount === 0;
+    const displayedItems = itemFilter === 'saved'
+        ? savedItems
+        : itemFilter === 'pending'
+            ? pendingItems
+            : [...pendingItems, ...savedItems];
 
     return (
     <div className="flex flex-col h-screen bg-slate-50 font-sans">
@@ -340,11 +400,56 @@ export default function FacilityReceiptViewFAC() {
 
             {/* Items Table */}
             <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-                <div className="px-6 py-5 border-b border-slate-200 bg-slate-50/50 flex justify-between items-center">
+                <div className="px-6 py-5 border-b border-slate-200 bg-slate-50/50 flex flex-wrap justify-between items-center gap-3">
                     <h3 className="text-lg font-bold text-slate-800">Received Items</h3>
-                    <span className="text-xs font-semibold text-emerald-600 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
-                        Total Items: {items.length}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        <button
+                            type="button"
+                            onClick={() => setItemFilter('all')}
+                            className={`text-xs font-semibold px-3 py-1.5 rounded-full border transition-colors ${
+                                itemFilter === 'all'
+                                    ? 'bg-slate-800 text-white border-slate-800'
+                                    : 'text-emerald-600 bg-emerald-50 border-emerald-200 hover:bg-emerald-100'
+                            }`}
+                            title="Show all items"
+                        >
+                            Total Items: {items.length}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setItemFilter((prev) => (prev === 'saved' ? 'all' : 'saved'))}
+                            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all focus:outline-none ${
+                                itemFilter === 'saved'
+                                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                                    : 'bg-white text-emerald-700 border-emerald-300 hover:bg-emerald-50'
+                            }`}
+                        >
+                            <span>Saved ({savedItemsCount})</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setItemFilter((prev) => (prev === 'pending' ? 'all' : 'pending'))}
+                            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all focus:outline-none ${
+                                itemFilter === 'pending'
+                                    ? 'bg-amber-600 text-white border-amber-600 shadow-sm'
+                                    : 'bg-white text-amber-700 border-amber-300 hover:bg-amber-50'
+                            }`}
+                        >
+                            <span>Pending ({pendingItemsCount})</span>
+                        </button>
+                        {header.status !== 'C' && items.length > 0 && (
+                            <button
+                                type="button"
+                                onClick={handleSaveAll}
+                                disabled={savingAll || completing}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-sm transition-all focus:outline-none"
+                                title="Save all items where Stock Location is selected"
+                            >
+                                {savingAll && <ArrowPathIcon className="w-4 h-4 animate-spin" />}
+                                <span>{savingAll ? 'Saving...' : 'Save All'}</span>
+                            </button>
+                        )}
+                    </div>
                 </div>
                 <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-260px)]">
                     <table className="min-w-full divide-y divide-slate-200">
@@ -356,20 +461,24 @@ export default function FacilityReceiptViewFAC() {
                                 <th scope="col" className="px-4 py-3.5 text-right text-xs font-semibold tracking-wider">Warehouse Issue<br/>Quantity (in Nos)</th>
                                 <th scope="col" className="px-4 py-3.5 text-center text-xs font-semibold tracking-wider">Receipt Qty<br/>(in Nos)</th>
                                 <th scope="col" className="px-4 py-3.5 text-left text-xs font-semibold tracking-wider">Stock Location</th>
-                                <th scope="col" className="px-4 py-3.5 text-center text-xs font-semibold tracking-wider">Action</th>
                                 <th scope="col" className="px-4 py-3.5 text-center text-xs font-semibold tracking-wider">Batches</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-200 bg-white">
-                            {items.length === 0 ? (
+                            {displayedItems.length === 0 ? (
                                 <tr>
-                                    <td colSpan="8" className="px-4 py-8 text-center text-sm text-slate-500">
-                                        No items found in this receipt.
+                                    <td colSpan="7" className="px-4 py-8 text-center text-sm text-slate-500">
+                                        {itemFilter === 'saved'
+                                            ? 'No saved items yet.'
+                                            : itemFilter === 'pending'
+                                                ? 'No pending items remaining.'
+                                                : 'No items found in this receipt.'}
                                     </td>
                                 </tr>
                             ) : (
-                                items.map((item, index) => {
+                                displayedItems.map((item, index) => {
                                     const batches = loadedBatches[item.indentItemId] || [];
+                                    const isSaved = isItemSaved(item);
 
                                     return (
                                         <React.Fragment key={item.indentItemId || index}>
@@ -388,57 +497,49 @@ export default function FacilityReceiptViewFAC() {
                                                 <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-900 text-right">{item.indentQty}</td>
                                                 <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-900 text-right">{item.whIssueQty}</td>
 
-                                                {/* Receipt Qty — plain text */}
+                                                {/* Receipt Qty — editable <= whIssueQty while incomplete */}
                                                 <td className="whitespace-nowrap px-4 py-4 text-sm text-slate-900 text-right">
-                                                    {itemInputs[item.indentItemId]?.receiptQty ?? '-'}
+                                                    {header.status === 'C' ? (
+                                                        <span>{item.receiptQty}</span>
+                                                    ) : (
+                                                        <input
+                                                            type="number"
+                                                            min={0}
+                                                            max={Number(item.whIssueQty || 0)}
+                                                            value={itemInputs[item.indentItemId]?.receiptQty ?? ''}
+                                                            onChange={(e) => handleReceiptQtyChange(item, e.target.value)}
+                                                            className="w-24 px-2 py-1 border border-slate-300 rounded text-sm text-right font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white"
+                                                        />
+                                                    )}
                                                 </td>
 
-                                                {/* Stock Location — saved name from DB if saved, dropdown if not */}
+                                                {/* Stock Location — editable dropdown while incomplete, badge when completed */}
                                                 <td className="whitespace-nowrap px-4 py-4 text-sm">
-                                                    {(item.facReceiptItemId && item.stockLocationName && item.stockLocationName !== '-') ? (
+                                                    {header.status === 'C' ? (
                                                         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span>
                                                             {item.stockLocationName}
                                                         </span>
                                                     ) : (
-                                                        <select
-                                                            className="w-40 px-2 py-1 border border-slate-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white"
-                                                            value={itemInputs[item.indentItemId]?.stockLocation ?? ''}
-                                                            onChange={(e) => handleInputChange(item.indentItemId, 'stockLocation', e.target.value)}
-                                                        >
-                                                            <option value="">-- Select Rack --</option>
-                                                            {locations.map(loc => (
-                                                                <option key={loc.id} value={loc.id}>{loc.name}</option>
-                                                            ))}
-                                                        </select>
+                                                        <div className="flex items-center gap-2">
+                                                            <select
+                                                                className="w-40 px-2 py-1 border border-slate-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white"
+                                                                value={itemInputs[item.indentItemId]?.stockLocation ?? ''}
+                                                                onChange={(e) => handleInputChange(item.indentItemId, 'stockLocation', e.target.value)}
+                                                            >
+                                                                <option value="">-- Select Rack --</option>
+                                                                {locations.map(loc => (
+                                                                    <option key={loc.id} value={loc.id}>{loc.name}</option>
+                                                                ))}
+                                                            </select>
+                                                            {isSaved && (
+                                                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                                                    Saved
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                     )}
                                                 </td>
-
-                                                {/* Action Column */}
-                                                <td className="whitespace-nowrap px-4 py-4 text-sm text-center">
-                                                    {!(item.facReceiptItemId && item.stockLocationName && item.stockLocationName !== '-') ? (
-                                                        <button
-                                                            onClick={(e) => handleSaveItem(e, item)}
-                                                            className="p-1 rounded-full text-emerald-600 hover:bg-emerald-100 transition-colors focus:outline-none shadow-sm bg-emerald-50 border border-emerald-200"
-                                                            title="Save — assigns selected rack to all batches"
-                                                        >
-                                                            <PlusCircleIcon className="w-6 h-6" />
-                                                        </button>
-                                                    ) : header.status !== 'C' && Number(item.receiptQty) !== Number(item.whIssueQty) ? (
-                                                        <button
-                                                            onClick={(e) => handleSaveItem(e, item, item.whIssueQty)}
-                                                            className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-300 text-xs font-bold transition-colors"
-                                                            title={`Update saved Receipt Qty from ${item.receiptQty} to ${item.whIssueQty} (in Nos)`}
-                                                        >
-                                                            Update to {item.whIssueQty}
-                                                        </button>
-                                                    ) : (
-                                                        <span className="text-emerald-700 font-bold text-xs uppercase tracking-wide">
-                                                            Received
-                                                        </span>
-                                                    )}
-                                                </td>
-
 
                                                 {/* SHOW/HIDE BATCHES */}
                                                 <td className="whitespace-nowrap px-4 py-4 text-sm text-center">
@@ -454,7 +555,7 @@ export default function FacilityReceiptViewFAC() {
                                             {/* Expandable Batch Details */}
                                             {expandedRows[item.indentItemId] && (
                                                 <tr>
-                                                    <td colSpan="8" className="px-0 py-0 bg-slate-50 border-b border-slate-200">
+                                                    <td colSpan="7" className="px-0 py-0 bg-slate-50 border-b border-slate-200">
                                                         <div className="px-8 py-5 bg-slate-100/50 border-t border-slate-200/60">
                                                             <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-3">Batches</h4>
                                                             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
