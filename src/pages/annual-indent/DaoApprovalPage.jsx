@@ -5,6 +5,7 @@ import Sidebar from '../../components/layout/Sidebar';
 import Footer from '../../components/layout/Footer';
 import axios from '../../api/axios';
 import { useAuth } from '../../hooks/useAuth';
+import { getCurrentAndFutureFinYears } from '../../utils/indentYearHelper';
 import Swal from 'sweetalert2';
 import {
   CheckCircleIcon,
@@ -75,12 +76,16 @@ export default function DaoApprovalPage() {
   const [items, setItems] = useState([]);
   const [loadingItems, setLoadingItems] = useState(false);
   const [savingRowId, setSavingRowId] = useState(null);
+  const [savingCurrentDrug, setSavingCurrentDrug] = useState(false);
   const [savingAll, setSavingAll] = useState(false);
 
   // General Tab State
   const [dispatchNo, setDispatchNo] = useState('');
   const [dispatchDate, setDispatchDate] = useState('');
   const [isCompleted, setIsCompleted] = useState(false);
+  const [hideGeneralTab, setHideGeneralTab] = useState(false);
+  const [totalItemsCount, setTotalItemsCount] = useState(0);
+  const [pendingItemsCount, setPendingItemsCount] = useState(0);
   const [loadingGeneral, setLoadingGeneral] = useState(false);
   const [savingGeneral, setSavingGeneral] = useState(false);
   const [freezing, setFreezing] = useState(false);
@@ -100,7 +105,7 @@ export default function DaoApprovalPage() {
   // Searchable Drug Options for react-select
   const drugOptions = useMemo(() => {
     return [
-      { value: '0', label: '-- Select Drug --' },
+      { value: '0', label: 'Select' },
       ...drugs.map(d => ({
         value: String(d.itemId),
         label: d.itemName
@@ -123,12 +128,15 @@ export default function DaoApprovalPage() {
     try {
       const res = await axios.get('/dao-annual-indent/fin-years');
       if (res.data?.success && Array.isArray(res.data.data)) {
-        setFinYears(res.data.data);
-        const curr = res.data.data.find(y => y.isCurrent);
-        if (curr) {
-          setSelectedFinYear(String(curr.accYrSetId));
-        } else if (res.data.data.length > 0) {
-          setSelectedFinYear(String(res.data.data[0].accYrSetId));
+        const { futureFyFull, futureFyShort } = getCurrentAndFutureFinYears();
+        const futureYears = res.data.data.filter(fy => {
+          const text = String(fy.accYear || '').replace(/\s+/g, '');
+          return text === futureFyFull || text.includes(futureFyShort) || text.includes(futureFyFull);
+        });
+        const yearsToShow = futureYears.length > 0 ? futureYears : res.data.data;
+        setFinYears(yearsToShow);
+        if (yearsToShow.length > 0) {
+          setSelectedFinYear(String(yearsToShow[0].accYrSetId));
         }
       }
     } catch (err) {
@@ -192,9 +200,23 @@ export default function DaoApprovalPage() {
         params: { facilityId, finYearId: selectedFinYear }
       });
       if (res.data?.success && res.data.data) {
+        const completed = Boolean(res.data.data.isCompleted);
+        const hideGen = Boolean(res.data.data.hideGeneralTab);
+        const totalCnt = Number(res.data.data.totalItemsCount ?? 0);
+        const pendingCnt = Number(res.data.data.pendingItemsCount ?? 0);
+
         setDispatchNo(res.data.data.dispatchNo || '');
         setDispatchDate(res.data.data.dispatchDate || '');
-        setIsCompleted(Boolean(res.data.data.isCompleted));
+        setIsCompleted(completed);
+        setHideGeneralTab(hideGen);
+        setTotalItemsCount(totalCnt);
+        setPendingItemsCount(pendingCnt);
+
+        // Mirrors Page_Load: if Getallapprove() && GetallapprovedItem() && GetCheckFreezed() -> DAOApprovalMas
+        if (completed && pendingCnt === 0) {
+          setActiveTab('masOverview');
+          fetchOverviewList(selectedFinYear);
+        }
       }
     } catch (err) {
       console.error('Error fetching dispatch details:', err);
@@ -279,14 +301,14 @@ export default function DaoApprovalPage() {
       });
       if (res.data?.success) {
         showMsg(`Approved item for ${row.facilityName} successfully!`, 'success');
-        // Update local item row state to green/approved
-        setItems(prev =>
-          prev.map(it =>
-            it.anualIndentId === row.anualIndentId
-              ? { ...it, isApproved: true, cmhoAprStatus: 'Y', bmoApprovedQty: aprQty }
-              : it
-          )
-        );
+        // Mirrors imgBtnAdd_Click -> PopulateData() (only pending rows remain)
+        const remaining = items.filter(it => it.anualIndentId !== row.anualIndentId);
+        setItems(remaining);
+        if (remaining.length === 0) {
+          setSelectedDrug('0');
+          fetchDrugs();
+        }
+        fetchDispatchDetails();
       }
     } catch (err) {
       console.error('Error approving item:', err);
@@ -296,12 +318,69 @@ export default function DaoApprovalPage() {
     }
   };
 
-  // Approve All Items currently displayed on the page
-  const handleApproveAll = async () => {
+  const normalizeCurrentItems = () =>
+    items.map(it => ({
+      anualIndentId: it.anualIndentId,
+      itemId: it.itemId,
+      facilityId: it.facilityId,
+      bmoApprovedQty:
+        it.bmoApprovedQty === '' || it.bmoApprovedQty === undefined || it.bmoApprovedQty === null
+          ? 0
+          : Math.max(0, Number(it.bmoApprovedQty) || 0)
+    }));
+
+  // Approve only the currently displayed drug's entries
+  const handleApproveCurrentDrug = async () => {
     if (items.length === 0) return;
     const confirm = await Swal.fire({
+      title: 'Approve Current Drug?',
+      text: `Are you sure you want to approve all ${items.length} facility indent entries for this drug?`,
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonColor: '#059669',
+      cancelButtonColor: '#64748b',
+      confirmButtonText: 'Yes, Approve Drug'
+    });
+    if (!confirm.isConfirmed) return;
+
+    setSavingCurrentDrug(true);
+    try {
+      const normalizedItems = normalizeCurrentItems();
+      const res = await axios.post('/dao-annual-indent/approve-batch', {
+        items: normalizedItems,
+        finYearId: selectedFinYear
+      });
+      if (res.data?.success) {
+        Swal.fire({
+          icon: 'success',
+          title: 'Drug Items Approved!',
+          text: `Successfully approved ${items.length} facility entries for this drug.`,
+          timer: 2000,
+          showConfirmButton: false
+        });
+        setItems([]);
+        setSelectedDrug('0');
+        fetchDrugs();
+        fetchDispatchDetails();
+      }
+    } catch (err) {
+      console.error('Error approving current drug items:', err);
+      Swal.fire({
+        icon: 'error',
+        title: 'Approval Failed',
+        text: err.response?.data?.error || 'Server error while approving items.'
+      });
+    } finally {
+      setSavingCurrentDrug(false);
+    }
+  };
+
+  // Approve ALL pending facility indent items across all drugs/categories for this Financial Year
+  const handleApproveAll = async () => {
+    if (!selectedFinYear) return;
+    const confirm = await Swal.fire({
       title: 'Approve All Items?',
-      text: `Are you sure you want to approve all ${items.length} facility indent entries on this page?`,
+      text: 'Are you sure you want to approve ALL pending facility indent items across all drugs and categories for this Financial Year?',
       icon: 'question',
       showCancelButton: true,
       confirmButtonColor: '#059669',
@@ -312,42 +391,35 @@ export default function DaoApprovalPage() {
 
     setSavingAll(true);
     try {
-      const normalizedItems = items.map(it => ({
-        anualIndentId: it.anualIndentId,
-        itemId: it.itemId,
-        facilityId: it.facilityId,
-        bmoApprovedQty:
-          it.bmoApprovedQty === '' || it.bmoApprovedQty === undefined || it.bmoApprovedQty === null
-            ? 0
-            : Math.max(0, Number(it.bmoApprovedQty) || 0)
-      }));
-      const res = await axios.post('/dao-annual-indent/approve-batch', {
-        items: normalizedItems,
-        finYearId: selectedFinYear
+      const normalizedItems = normalizeCurrentItems();
+      const res = await axios.post('/dao-annual-indent/approve-all', {
+        facilityId,
+        finYearId: selectedFinYear,
+        items: normalizedItems
       });
       if (res.data?.success) {
+        const updatedCount = res.data.count ?? 0;
         Swal.fire({
           icon: 'success',
           title: 'All Items Approved!',
-          text: `Successfully approved ${items.length} items.`,
-          timer: 2000,
+          text: updatedCount > 0
+            ? `Successfully approved all pending items (${updatedCount} record(s) updated).`
+            : 'All items for this Financial Year are now approved.',
+          timer: 2500,
           showConfirmButton: false
         });
-        setItems(prev =>
-          prev.map((it, idx) => ({
-            ...it,
-            isApproved: true,
-            cmhoAprStatus: 'Y',
-            bmoApprovedQty: normalizedItems[idx].bmoApprovedQty
-          }))
-        );
+        setItems([]);
+        setSelectedDrug('0');
+        setPendingItemsCount(0);
+        fetchDrugs();
+        fetchDispatchDetails();
       }
     } catch (err) {
-      console.error('Error approving batch items:', err);
+      console.error('Error approving all items:', err);
       Swal.fire({
         icon: 'error',
-        title: 'Batch Approval Failed',
-        text: err.response?.data?.error || 'Server error while batch approving items.'
+        title: 'Bulk Approval Failed',
+        text: err.response?.data?.error || 'Server error while approving all items.'
       });
     } finally {
       setSavingAll(false);
@@ -366,6 +438,11 @@ export default function DaoApprovalPage() {
       return;
     }
 
+    if (!/^\d{2}-\d{2}-\d{4}$/.test(dispatchDate.trim())) {
+      Swal.fire({ icon: 'warning', title: 'Invalid Dispatch Date', text: 'Please enter Dispatch Date in DD-MM-YYYY format (e.g. 23-12-2026)' });
+      return;
+    }
+
     setSavingGeneral(true);
     try {
       const res = await axios.post('/dao-annual-indent/dispatch-details', {
@@ -377,11 +454,12 @@ export default function DaoApprovalPage() {
       if (res.data?.success) {
         Swal.fire({
           icon: 'success',
-          title: 'Saved Successfully',
+          title: 'Date Save Successfully',
           text: 'Dispatch details saved successfully.',
           timer: 2000,
           showConfirmButton: false
         });
+        fetchDispatchDetails();
       }
     } catch (err) {
       console.error('Error saving dispatch details:', err);
@@ -423,6 +501,8 @@ export default function DaoApprovalPage() {
           text: 'Annual Indent has been approved and freezed successfully.',
           confirmButtonColor: '#059669'
         });
+        setActiveTab('masOverview');
+        fetchOverviewList();
       } else {
         // Validation failure feedback matching C# code
         if (res.data?.validationError === 'FACILITIES_NOT_SUBMITTED') {
@@ -472,11 +552,13 @@ export default function DaoApprovalPage() {
   };
 
   // Load Overview Master List if user clicks overview tab
-  const fetchOverviewList = async () => {
+  const fetchOverviewList = async (fyId) => {
+    const targetFyId = (typeof fyId === 'string' || typeof fyId === 'number') ? fyId : selectedFinYear;
+    if (!targetFyId) return;
     setLoadingMas(true);
     try {
       const res = await axios.get('/annual-indent/dao/forwarded-list', {
-        params: { finYearId: selectedFinYear }
+        params: { finYearId: targetFyId }
       });
       if (res.data?.success) {
         setMasList(res.data.data || []);
@@ -565,6 +647,7 @@ export default function DaoApprovalPage() {
                   <span>Aproval</span>
                 </button>
 
+                {!hideGeneralTab && (
                 <button
                   type="button"
                   onClick={() => handleTabChange('general')}
@@ -580,6 +663,7 @@ export default function DaoApprovalPage() {
                     <span className="w-2 h-2 rounded-full bg-emerald-500" title="Completed" />
                   )}
                 </button>
+                )}
 
                 <button
                   type="button"
@@ -633,7 +717,7 @@ export default function DaoApprovalPage() {
                           disabled={loadingCategories}
                           className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-slate-900 text-xs font-bold focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-none transition"
                         >
-                          <option value="0">-- Select Category --</option>
+                          <option value="0">Select Category</option>
                           {categories.map(cat => (
                             <option key={cat.subcatId} value={cat.subcatId}>
                               {cat.categoryName}
@@ -655,8 +739,8 @@ export default function DaoApprovalPage() {
                             isDisabled={loadingDrugs || drugs.length === 0}
                             isLoading={loadingDrugs}
                             isSearchable={true}
-                            placeholder="-- Search or Select Drug --"
-                            noOptionsMessage={() => (drugs.length === 0 ? "No drugs for this category" : "No matching drug")}
+                            placeholder={drugs.length === 0 && !loadingDrugs ? 'No pending drugs' : '-- Search or Select Drug --'}
+                            noOptionsMessage={() => (drugs.length === 0 ? "No pending drugs for this category" : "No matching drug")}
                             styles={{
                               control: (base, state) => ({
                                 ...base,
@@ -710,30 +794,66 @@ export default function DaoApprovalPage() {
                   </div>
 
                   {/* Batch Action Toolbar */}
-                  {items.length > 0 && (
+                  {selectedFinYear && (
                     <div className="flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-2.5 rounded-lg border border-slate-200">
                       <div className="text-xs font-semibold text-slate-600">
-                        Showing <span className="font-bold text-slate-900">{items.length}</span> facility indent record(s) for selected drug.
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleApproveAll}
-                        disabled={savingAll}
-                        className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 transition shadow-xs"
-                        title="Approve all facility indents on this page at once"
-                      >
-                        {savingAll ? (
+                        {items.length > 0 ? (
                           <>
-                            <ArrowPathIcon className="w-3.5 h-3.5 animate-spin" />
-                            <span>Approving All...</span>
+                            Showing <span className="font-bold text-slate-900">{items.length}</span> facility indent record(s) for selected drug.
                           </>
                         ) : (
-                          <>
-                            <CheckIcon className="w-3.5 h-3.5" />
-                            <span>Approve All Items on this Page</span>
-                          </>
+                          <span>Select a drug to review individual quantities, or approve all pending items across all drugs.</span>
                         )}
-                      </button>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {!isCompleted && items.some(it => !it.isApproved) && (
+                          <button
+                            type="button"
+                            onClick={handleApproveCurrentDrug}
+                            disabled={savingCurrentDrug || savingAll}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 disabled:opacity-50 transition shadow-xs"
+                            title="Approve only the currently selected drug's entries"
+                          >
+                            {savingCurrentDrug ? (
+                              <>
+                                <ArrowPathIcon className="w-3.5 h-3.5 animate-spin" />
+                                <span>Approving Drug...</span>
+                              </>
+                            ) : (
+                              <>
+                                <CheckIcon className="w-3.5 h-3.5" />
+                                <span>Approve Current Drug</span>
+                              </>
+                            )}
+                          </button>
+                        )}
+                        {!isCompleted && pendingItemsCount > 0 ? (
+                          <button
+                            type="button"
+                            onClick={handleApproveAll}
+                            disabled={savingAll || savingCurrentDrug}
+                            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 transition shadow-xs"
+                            title="Approve all pending items across all drugs and categories for the selected Financial Year"
+                          >
+                            {savingAll ? (
+                              <>
+                                <ArrowPathIcon className="w-3.5 h-3.5 animate-spin" />
+                                <span>Approving All...</span>
+                              </>
+                            ) : (
+                              <>
+                                <CheckIcon className="w-3.5 h-3.5" />
+                                <span>Approve All Items</span>
+                              </>
+                            )}
+                          </button>
+                        ) : (isCompleted || (totalItemsCount > 0 && pendingItemsCount === 0)) ? (
+                          <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold text-emerald-800 bg-emerald-100 border border-emerald-300">
+                            <CheckCircleIcon className="w-4 h-4 text-emerald-600" />
+                            <span>All Items Approved</span>
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
                   )}
 
@@ -767,7 +887,15 @@ export default function DaoApprovalPage() {
                           ) : selectedDrug === '0' ? (
                             <tr>
                               <td colSpan="8" className="py-14 text-center text-slate-500 font-medium">
-                                Please select a Financial Year, Category, and Drug to view facility indents.
+                                {totalItemsCount > 0 && pendingItemsCount === 0 && !isCompleted ? (
+                                  <span className="text-emerald-700 font-bold">
+                                    All pending items are approved. Go to the General tab to save dispatch details and Freeze.
+                                  </span>
+                                ) : drugs.length === 0 && !loadingDrugs ? (
+                                  <span>No pending drugs found for the selected Financial Year and Category.</span>
+                                ) : (
+                                  <span>Please select a Financial Year, Category, and Drug to view pending facility indents.</span>
+                                )}
                               </td>
                             </tr>
                           ) : items.length === 0 ? (
@@ -821,35 +949,44 @@ export default function DaoApprovalPage() {
 
                                   {/* Approve Qty (txtapproveQty1) */}
                                   <td className="py-2 px-3 text-center border-r border-slate-200">
-                                    <input
-                                      type="number"
-                                      min="0"
-                                      value={row.bmoApprovedQty !== undefined && row.bmoApprovedQty !== null ? row.bmoApprovedQty : row.anlQty}
-                                      onChange={(e) => handleQtyChange(row.anualIndentId, e.target.value)}
-                                      disabled={savingRowId === row.anualIndentId}
-                                      className="w-20 px-2 py-1 text-center font-black text-xs border border-slate-300 rounded bg-white shadow-xs focus:ring-2 focus:ring-emerald-500 focus:border-emerald-600 outline-none"
-                                    />
+                                    {isApproved || isCompleted ? (
+                                      <span className="inline-block w-20 px-2 py-1 text-center font-black text-xs text-emerald-900 bg-emerald-100/80 border border-emerald-300 rounded">
+                                        {row.bmoApprovedQty !== undefined && row.bmoApprovedQty !== null ? row.bmoApprovedQty : row.anlQty}
+                                      </span>
+                                    ) : (
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        value={row.bmoApprovedQty !== undefined && row.bmoApprovedQty !== null ? row.bmoApprovedQty : row.anlQty}
+                                        onChange={(e) => handleQtyChange(row.anualIndentId, e.target.value)}
+                                        disabled={savingRowId === row.anualIndentId}
+                                        className="w-20 px-2 py-1 text-center font-black text-xs border border-slate-300 rounded bg-white shadow-xs focus:ring-2 focus:ring-emerald-500 focus:border-emerald-600 outline-none"
+                                      />
+                                    )}
                                   </td>
 
                                   {/* Actions (imgBtnAdd - Approve) */}
                                   <td className="py-2 px-3 text-center">
-                                    <button
-                                      type="button"
-                                      onClick={() => handleApproveItem(row)}
-                                      disabled={savingRowId === row.anualIndentId}
-                                      title="Approve Item"
-                                      className={`inline-flex items-center justify-center p-1.5 rounded-md font-bold transition shadow-xs ${
-                                        isApproved
-                                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                                          : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300'
-                                      }`}
-                                    >
-                                      {savingRowId === row.anualIndentId ? (
-                                        <ArrowPathIcon className="w-4 h-4 animate-spin text-emerald-700" />
-                                      ) : (
-                                        <CheckIcon className="w-4 h-4" />
-                                      )}
-                                    </button>
+                                    {isApproved || isCompleted ? (
+                                      <span className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 text-white font-bold text-[11px] shadow-xs cursor-default">
+                                        <CheckCircleIcon className="w-3.5 h-3.5" />
+                                        <span>Approved</span>
+                                      </span>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleApproveItem(row)}
+                                        disabled={savingRowId === row.anualIndentId}
+                                        title="Approve Item"
+                                        className="inline-flex items-center justify-center p-1.5 rounded-md font-bold transition shadow-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300"
+                                      >
+                                        {savingRowId === row.anualIndentId ? (
+                                          <ArrowPathIcon className="w-4 h-4 animate-spin text-emerald-700" />
+                                        ) : (
+                                          <CheckIcon className="w-4 h-4" />
+                                        )}
+                                      </button>
+                                    )}
                                   </td>
                                 </tr>
                               );
@@ -880,7 +1017,7 @@ export default function DaoApprovalPage() {
               )}
 
               {/* TAB 2: GENERAL (Dispatch & Freeze) */}
-              {activeTab === 'general' && (
+              {activeTab === 'general' && !hideGeneralTab && (
                 <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 max-w-2xl mx-auto space-y-6">
                   {isCompleted && (
                     <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-center gap-3">
@@ -923,14 +1060,29 @@ export default function DaoApprovalPage() {
                       <label className="text-xs md:text-sm font-bold text-slate-700 min-w-[130px]">
                         Dispatch Date:
                       </label>
-                      <input
-                        type="text"
-                        value={dispatchDate}
-                        onChange={(e) => setDispatchDate(e.target.value)}
-                        placeholder="DD-MM-YYYY (e.g. 30-01-2026)"
-                        disabled={loadingGeneral || isCompleted}
-                        className="w-full px-3 py-2 text-xs font-bold border border-slate-300 rounded-lg bg-white outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-600 transition"
-                      />
+                      <div className="flex items-center gap-2 w-full">
+                        <input
+                          type="text"
+                          value={dispatchDate}
+                          onChange={(e) => setDispatchDate(e.target.value)}
+                          placeholder="DD-MM-YYYY (e.g. 23-12-2026)"
+                          disabled={loadingGeneral || isCompleted}
+                          className="w-full px-3 py-2 text-xs font-bold border border-slate-300 rounded-lg bg-white outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-600 transition"
+                        />
+                        <input
+                          type="date"
+                          aria-label="Pick Dispatch Date"
+                          value={/^\d{2}-\d{2}-\d{4}$/.test(dispatchDate) ? `${dispatchDate.slice(6, 10)}-${dispatchDate.slice(3, 5)}-${dispatchDate.slice(0, 2)}` : ''}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+                              setDispatchDate(`${v.slice(8, 10)}-${v.slice(5, 7)}-${v.slice(0, 4)}`);
+                            }
+                          }}
+                          disabled={loadingGeneral || isCompleted}
+                          className="px-2 py-1.5 text-xs font-bold border border-slate-300 rounded-lg bg-white outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-600 transition shrink-0"
+                        />
+                      </div>
                     </div>
 
                     {/* Save Dispatch Details Button */}
@@ -943,10 +1095,10 @@ export default function DaoApprovalPage() {
                         {savingGeneral ? (
                           <>
                             <ArrowPathIcon className="w-4 h-4 animate-spin" />
-                            <span>Saving Dispatch Details...</span>
+                            <span>Saving...</span>
                           </>
                         ) : (
-                          <span>Save Dispatch Details</span>
+                          <span>Save</span>
                         )}
                       </button>
                     </div>
