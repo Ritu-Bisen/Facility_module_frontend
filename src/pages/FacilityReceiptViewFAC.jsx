@@ -68,8 +68,59 @@ export default function FacilityReceiptViewFAC() {
         }
     };
 
+    const parseDateOnly = (dateStr) => {
+        if (!dateStr || dateStr === '-') return null;
+        const trimmed = String(dateStr).trim().split('T')[0].split(' ')[0];
+        const dmyMatch = trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+        if (dmyMatch) {
+            const [, dd, mm, yyyy] = dmyMatch;
+            return new Date(Number(yyyy), Number(mm) - 1, Number(dd));
+        }
+        const ymdMatch = trimmed.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
+        if (ymdMatch) {
+            const [, yyyy, mm, dd] = ymdMatch;
+            return new Date(Number(yyyy), Number(mm) - 1, Number(dd));
+        }
+        const parsed = new Date(trimmed);
+        if (isNaN(parsed.getTime())) return null;
+        return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+    };
+
+    const getExpiredBatchesErrorMessage = (itemsToCheck, batchesByIndentItemId, receiptDateStr) => {
+        const receiptDateObj = parseDateOnly(receiptDateStr);
+        if (!receiptDateObj || !Array.isArray(itemsToCheck)) return null;
+
+        const expiredErrors = [];
+        for (const item of itemsToCheck) {
+            const batches = batchesByIndentItemId[item.indentItemId] || item.batches || [];
+            for (const batch of batches) {
+                const expDateObj = parseDateOnly(batch?.expDate);
+                if (expDateObj && expDateObj.getTime() <= receiptDateObj.getTime()) {
+                    const itemLabel = item.itemCode
+                        ? `${item.itemCode} - ${item.itemName || ''}`.trim()
+                        : (item.itemName || 'Selected item');
+                    expiredErrors.push(`${itemLabel} (Batch: ${batch.batchNo || '-'}, Expiry Date: ${batch.expDate})`);
+                }
+            }
+        }
+
+        if (expiredErrors.length === 0) return null;
+        return `${expiredErrors.length > 1 ? 'Items' : 'Item'}: ${expiredErrors.join('; ')} | Receipt Date: ${receiptDateStr}. Please select a correct receipt date that is before the item's expiry date and try again.`;
+    };
+
     const handleCompleteReceipt = async () => {
         if (completing) return;
+
+        const expiredMsg = getExpiredBatchesErrorMessage(
+            details?.items || [],
+            loadedBatches,
+            details?.header?.facReceiptDate
+        );
+        if (expiredMsg) {
+            toast.error(expiredMsg, { duration: 7000 });
+            return;
+        }
+
         setCompleting(true);
         const toastId = toast.loading('Completing receipt...');
         try {
@@ -81,7 +132,7 @@ export default function FacilityReceiptViewFAC() {
                 toast.error(res.message || 'Failed to complete receipt.', { id: toastId });
             }
         } catch (error) {
-            toast.error(error?.response?.data?.message || 'Error completing receipt.', { id: toastId });
+            toast.error(error?.response?.data?.message || 'Error completing receipt.', { id: toastId, duration: 7000 });
         } finally {
             setCompleting(false);
         }
@@ -207,8 +258,9 @@ export default function FacilityReceiptViewFAC() {
         }
 
         setSavingAll(true);
-        const toastId = toast.loading(`Saving ${itemsToSave.length} item(s)...`);
+        const toastId = toast.loading(`Validating & saving ${itemsToSave.length} item(s)...`);
         try {
+            const batchesByIndentItemId = {};
             const payloadItems = await Promise.all(
                 itemsToSave.map(async (item) => {
                     const inputs = itemInputs[item.indentItemId];
@@ -221,6 +273,8 @@ export default function FacilityReceiptViewFAC() {
                             batchesToSave = [];
                         }
                     }
+                    batchesByIndentItemId[item.indentItemId] = batchesToSave || [];
+
                     return {
                         facReceiptItemId: item.facReceiptItemId || null,
                         indentItemId: item.indentItemId,
@@ -231,6 +285,16 @@ export default function FacilityReceiptViewFAC() {
                     };
                 })
             );
+
+            const expiredMsg = getExpiredBatchesErrorMessage(
+                itemsToSave,
+                batchesByIndentItemId,
+                details?.header?.facReceiptDate
+            );
+            if (expiredMsg) {
+                toast.error(expiredMsg, { id: toastId, duration: 7000 });
+                return;
+            }
 
             const res = await saveReceiptItemsBulk(receiptId, payloadItems);
             if (res.success) {
@@ -616,7 +680,7 @@ export default function FacilityReceiptViewFAC() {
                 </div>
             </div>
         </div>
-    )
+    
           </main>
           <Footer />
         </div>

@@ -22,6 +22,16 @@ import {
   TableCellsIcon
 } from '@heroicons/react/24/outline';
 
+// Escape text before injecting into SweetAlert2 HTML templates
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 // ─── Excel (.xls) Export Helper ─────────────────────────────────────────────
 function downloadAsExcel(headers, rows, filename) {
   let tableHtml = `
@@ -86,6 +96,7 @@ export default function DaoApprovalPage() {
   const [hideGeneralTab, setHideGeneralTab] = useState(false);
   const [totalItemsCount, setTotalItemsCount] = useState(0);
   const [pendingItemsCount, setPendingItemsCount] = useState(0);
+  const [pendingFacilities, setPendingFacilities] = useState([]);
   const [loadingGeneral, setLoadingGeneral] = useState(false);
   const [savingGeneral, setSavingGeneral] = useState(false);
   const [freezing, setFreezing] = useState(false);
@@ -204,6 +215,7 @@ export default function DaoApprovalPage() {
         const hideGen = Boolean(res.data.data.hideGeneralTab);
         const totalCnt = Number(res.data.data.totalItemsCount ?? 0);
         const pendingCnt = Number(res.data.data.pendingItemsCount ?? 0);
+        const pendingFacs = Array.isArray(res.data.data.pendingFacilities) ? res.data.data.pendingFacilities : [];
 
         setDispatchNo(res.data.data.dispatchNo || '');
         setDispatchDate(res.data.data.dispatchDate || '');
@@ -211,6 +223,7 @@ export default function DaoApprovalPage() {
         setHideGeneralTab(hideGen);
         setTotalItemsCount(totalCnt);
         setPendingItemsCount(pendingCnt);
+        setPendingFacilities(pendingFacs);
 
         // Mirrors Page_Load: if Getallapprove() && GetallapprovedItem() && GetCheckFreezed() -> DAOApprovalMas
         if (completed && pendingCnt === 0) {
@@ -506,14 +519,30 @@ export default function DaoApprovalPage() {
       } else {
         // Validation failure feedback matching C# code
         if (res.data?.validationError === 'FACILITIES_NOT_SUBMITTED') {
+          const pendingList = Array.isArray(res.data.pendingFacilities)
+            ? res.data.pendingFacilities
+            : [];
+          if (pendingList.length > 0) {
+            setPendingFacilities(pendingList);
+          }
+
+          const namesFromList = pendingList
+            .map(f => f?.facilityName)
+            .filter(Boolean);
+          const facilityListHtml = namesFromList.length > 0
+            ? `<ol class="list-decimal pl-5 space-y-1 font-semibold">${namesFromList
+                .map(name => `<li>${escapeHtml(name)}</li>`)
+                .join('')}</ol>`
+            : escapeHtml(res.data.detail || 'One or more facilities have not submitted.');
+
           Swal.fire({
             icon: 'error',
             title: 'Facilities Not Freezed',
             html: `
               <div class="text-left text-xs space-y-2">
                 <p class="font-bold text-red-600">Your all facilities have not freezed/submitted annual indents:</p>
-                <div class="p-2 bg-red-50 border border-red-200 rounded text-red-800 max-h-40 overflow-y-auto">
-                  ${res.data.detail || 'One or more facilities have not submitted.'}
+                <div class="p-2.5 bg-red-50 border border-red-200 rounded text-red-800 max-h-48 overflow-y-auto">
+                  ${facilityListHtml}
                 </div>
               </div>
             `
@@ -1111,6 +1140,20 @@ export default function DaoApprovalPage() {
                     <div className="text-xs text-slate-600">
                       Before freezing, verify that all active Ayush facilities in this district have submitted their indents, and all required items have been approved.
                     </div>
+                    {!isCompleted && pendingFacilities.length > 0 && (
+                      <div className="text-left p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-900 space-y-1.5">
+                        <div className="text-xs font-bold text-rose-700">
+                          Facilities Not Submitted / Freezed ({pendingFacilities.length}):
+                        </div>
+                        <ol className="list-decimal pl-5 text-xs font-semibold space-y-0.5 max-h-36 overflow-y-auto">
+                          {pendingFacilities.map((fac) => (
+                            <li key={fac.facilityId || fac.facilityName}>
+                              {fac.facilityName}
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    )}
                     <button
                       type="button"
                       onClick={handleFreeze}

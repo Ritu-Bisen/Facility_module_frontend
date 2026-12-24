@@ -39,3 +39,15 @@ export const completeIndent = async (nocId) => {
         throw error;
     }
 };
+
+export const getWhReceiptAndDeliveryStatus = async (facilityId, status = 'I') => {
+    try {
+        const response = await axios.get(`/shc-indent-approval/wh-receipt-delivery-status`, {
+            params: { facilityId, status }
+        });
+        return response.data;
+    } catch (error) {
+        console.error('Error fetching WH receipt and delivery status:', error);
+        throw error;
+    }
+};

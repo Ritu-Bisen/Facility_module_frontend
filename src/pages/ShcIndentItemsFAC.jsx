@@ -1,11 +1,65 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Header from '../components/layout/Header';
 import Sidebar from '../components/layout/Sidebar';
 import Footer from '../components/layout/Footer';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
-import { getIndentHeader, getIndentItems, approveItem, completeIndent } from '../api/shcIndentItemApi';
-import { ArrowLeftIcon, CheckCircleIcon } from '@heroicons/react/24/outline';
+import Swal from 'sweetalert2';
+import {
+    getIndentHeader,
+    getIndentItems,
+    approveItem,
+    completeIndent,
+    getWhReceiptAndDeliveryStatus
+} from '../api/shcIndentItemApi';
+import {
+    ArrowLeftIcon,
+    CheckCircleIcon,
+    ArrowPathIcon,
+    TruckIcon
+} from '@heroicons/react/24/outline';
+
+function extractFacilityIdFromRequestNo(nocNumber, fallbackFacilityId) {
+    const prefix = String(nocNumber || '').split('/')[0].trim();
+    if (/^\d+$/.test(prefix)) return prefix;
+    return fallbackFacilityId ? String(fallbackFacilityId) : '';
+}
+
+function formatApiDate(value) {
+    if (!value) return '-';
+    const str = String(value).trim();
+    const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/);
+    if (isoMatch) {
+        return `${isoMatch[3]}-${isoMatch[2]}-${isoMatch[1]}`;
+    }
+    return str;
+}
+
+function displayValue(value) {
+    if (value === null || value === undefined || value === '') return '-';
+    return String(value);
+}
+
+function isIncompleteReceiptStatus(rstatus) {
+    const s = String(rstatus ?? '').trim().toUpperCase();
+    return s === 'I' || s === 'IN';
+}
+
+function getDeliveryDateValue(delivery) {
+    if (!delivery) return '';
+    return String(
+        delivery.dropdatetime || delivery.dropdatE1 || delivery.dropdate || ''
+    ).trim();
+}
+
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
 
 export default function ShcIndentItemsFAC() {
     const { nocId } = useParams();
@@ -16,10 +70,115 @@ export default function ShcIndentItemsFAC() {
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
 
+    // Warehouse Receipt & Delivery Status (AAMAPIMR) state
+    const [whFacilityId, setWhFacilityId] = useState('');
+    const [receiptMasters, setReceiptMasters] = useState([]);
+    const [deliveryStatuses, setDeliveryStatuses] = useState([]);
+    const [loadingWhStatus, setLoadingWhStatus] = useState(false);
+    const [whStatusError, setWhStatusError] = useState('');
+
     useEffect(() => {
         fetchData();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [nocId]);
+
+    const mergedWhRows = useMemo(() => {
+        const deliveryByIndent = new Map();
+        deliveryStatuses.forEach((d) => {
+            const key = String(d?.indentid ?? '').trim();
+            if (!key) return;
+            if (!deliveryByIndent.has(key)) {
+                deliveryByIndent.set(key, []);
+            }
+            deliveryByIndent.get(key).push(d);
+        });
+
+        const rows = [];
+        receiptMasters.forEach((master) => {
+            if (!isIncompleteReceiptStatus(master?.rstatus)) return;
+            const key = String(master?.indentid ?? '').trim();
+            const matches = key ? deliveryByIndent.get(key) : null;
+            if (matches && matches.length > 0) {
+                matches.forEach((delivery) => {
+                    rows.push({ master, delivery });
+                });
+            } else {
+                rows.push({ master, delivery: null });
+            }
+        });
+        return rows;
+    }, [receiptMasters, deliveryStatuses]);
+
+    const pendingDeliveryReceipts = useMemo(() => {
+        return mergedWhRows.filter(
+            ({ master, delivery }) =>
+                isIncompleteReceiptStatus(master?.rstatus) &&
+                Boolean(getDeliveryDateValue(delivery))
+        );
+    }, [mergedWhRows]);
+
+    const showPendingReceiptAlert = (pendingList) => {
+        const facilityName = escapeHtml(header?.FACILITYNAME || 'this facility');
+        const listHtml = pendingList
+            .map((item) => {
+                const indentId = escapeHtml(item.indentId || '-');
+                const whIssue = escapeHtml(item.whIssueNo || '-');
+                const dropDt = escapeHtml(item.dropDateTime || '-');
+                return `<li>Indent ID: <b>${indentId}</b> | WH Issue No: <b>${whIssue}</b> | Delivery Date: <b>${dropDt}</b></li>`;
+            })
+            .join('');
+
+        Swal.fire({
+            icon: 'warning',
+            title: 'Cannot Complete Indent',
+            html: `
+                <div class="text-left text-xs space-y-2.5">
+                    <p class="font-semibold text-red-700 leading-relaxed">
+                        The warehouse has already delivered the items to Facility <b>${facilityName}</b>. Please receive the pending delivery first. After receiving the items, the new indent can be approved.
+                    </p>
+                    <p class="font-semibold text-red-700 leading-relaxed">
+                        वेयरहाउस द्वारा Facility <b>${facilityName}</b> को सामान पहले ही भेज दिया गया है। कृपया पहले भेजे गए Indent की Pending Receipt पूरी करें। सामान प्राप्त करने के बाद ही नया Indent Approve किया जाएगा।
+                    </p>
+                    ${
+                        listHtml
+                            ? `<div class="p-2.5 bg-amber-50 border border-amber-200 rounded text-amber-900">
+                                 <div class="font-bold mb-1">Pending Receipt Issue(s) (Status I/IN with Delivery Date):</div>
+                                 <ul class="list-disc pl-5 space-y-0.5">${listHtml}</ul>
+                               </div>`
+                            : ''
+                    }
+                </div>
+            `,
+            confirmButtonColor: '#4f46e5'
+        });
+    };
+
+    const fetchWhReceiptDelivery = async (facId) => {
+        if (!facId) return;
+        setLoadingWhStatus(true);
+        setWhStatusError('');
+        try {
+            const res = await getWhReceiptAndDeliveryStatus(facId, 'I');
+            if (res?.success) {
+                setReceiptMasters(Array.isArray(res.receiptMasters) ? res.receiptMasters : []);
+                setDeliveryStatuses(Array.isArray(res.deliveryStatuses) ? res.deliveryStatuses : []);
+            } else {
+                setReceiptMasters([]);
+                setDeliveryStatuses([]);
+                setWhStatusError(res?.message || 'Failed to fetch receipt & delivery status.');
+            }
+        } catch (error) {
+            setReceiptMasters([]);
+            setDeliveryStatuses([]);
+            setWhStatusError(
+                error?.response?.data?.message ||
+                error?.message ||
+                'Failed to fetch receipt & delivery status.'
+            );
+        } finally {
+            setLoadingWhStatus(false);
+        }
+    };
 
     const fetchData = async () => {
         setLoading(true);
@@ -31,6 +190,14 @@ export default function ShcIndentItemsFAC() {
             
             if (headerRes.success) {
                 setHeader(headerRes.data);
+                const reqFacilityId = extractFacilityIdFromRequestNo(
+                    headerRes.data?.NOCNUMBER,
+                    headerRes.data?.FACILITYID
+                );
+                setWhFacilityId(reqFacilityId);
+                if (reqFacilityId) {
+                    fetchWhReceiptDelivery(reqFacilityId);
+                }
             }
             if (itemsRes.success) {
                 setItems(itemsRes.data);
@@ -85,6 +252,22 @@ export default function ShcIndentItemsFAC() {
     };
 
     const handleComplete = async () => {
+        if (loadingWhStatus) {
+            toast.error('Please wait while Warehouse Receipt & Delivery Status is loading.');
+            return;
+        }
+
+        if (pendingDeliveryReceipts.length > 0) {
+            showPendingReceiptAlert(
+                pendingDeliveryReceipts.map(({ master, delivery }) => ({
+                    indentId: master.indentid,
+                    whIssueNo: master.whissueno || delivery?.issuevoucher,
+                    dropDateTime: getDeliveryDateValue(delivery)
+                }))
+            );
+            return;
+        }
+
         if (!confirm('Are you sure you want to complete this indent approval?')) return;
         setSubmitting(true);
         try {
@@ -96,7 +279,18 @@ export default function ShcIndentItemsFAC() {
                 toast.error(res.message);
             }
         } catch (error) {
-            toast.error(error?.response?.data?.message || 'Error completing indent');
+            const respData = error?.response?.data;
+            if (respData?.code === 'PENDING_DELIVERY_RECEIPT') {
+                showPendingReceiptAlert(
+                    (respData.pendingIssues || []).map((p) => ({
+                        indentId: p.indentId,
+                        whIssueNo: p.issueVoucher,
+                        dropDateTime: p.dropDateTime
+                    }))
+                );
+            } else {
+                toast.error(respData?.message || 'Error completing indent');
+            }
         } finally {
             setSubmitting(false);
         }
@@ -248,7 +442,7 @@ export default function ShcIndentItemsFAC() {
                                                 <span className="font-semibold text-gray-900">{item.APPROVEDQTY}</span>
                                             ) : (
                                                 <input 
-                                                    type="number"
+                                                    type="number" 
                                                     value={item.APPROVEDQTY}
                                                     onChange={(e) => handleQtyChange(index, e.target.value)}
                                                     disabled={!item.isChecked}
@@ -267,8 +461,143 @@ export default function ShcIndentItemsFAC() {
                         </tbody>
                     </table>
                 </div>
+
+            {/* Warehouse Receipt & Delivery Status Section */}
+            <div className="mt-6 bg-white border border-gray-300 shadow-sm rounded-md overflow-hidden">
+                <div className="px-4 py-3 bg-slate-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                        <TruckIcon className="h-5 w-5 text-indigo-600" />
+                        <div>
+                            <h2 className="text-sm font-bold text-slate-800">
+                                Warehouse Receipt &amp; Delivery Status
+                            </h2>
+                            <p className="text-xs text-slate-500">
+                                Facility ID: <span className="font-mono font-semibold text-slate-700">{whFacilityId || '-'}</span> | Status Filter: <span className="font-mono font-semibold text-slate-700">I</span>
+                            </p>
+                        </div>
+                    </div>
+
+                    {whFacilityId && (
+                        <button
+                            type="button"
+                            onClick={() => fetchWhReceiptDelivery(whFacilityId)}
+                            disabled={loadingWhStatus}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 disabled:opacity-50 transition-colors"
+                        >
+                            <ArrowPathIcon className={`h-3.5 w-3.5 ${loadingWhStatus ? 'animate-spin text-indigo-600' : ''}`} />
+                            <span>{loadingWhStatus ? 'Loading...' : 'Refresh'}</span>
+                        </button>
+                    )}
+                </div>
+
+                <div className="p-4">
+                    {loadingWhStatus ? (
+                        <div className="py-8 flex items-center justify-center gap-2 text-xs font-semibold text-indigo-600">
+                            <ArrowPathIcon className="h-5 w-5 animate-spin" />
+                            <span>Fetching warehouse receipt and delivery status...</span>
+                        </div>
+                    ) : whStatusError ? (
+                        <div className="p-3 rounded bg-red-50 border border-red-200 text-xs font-semibold text-red-700">
+                            {whStatusError}
+                        </div>
+                    ) : (
+                        <div className="overflow-x-auto border border-gray-200 rounded">
+                            <table className="min-w-full text-xs text-left">
+                                <thead className="bg-slate-100 border-b border-gray-200 text-[10px] uppercase font-bold text-slate-600">
+                                    <tr>
+                                        <th className="px-3 py-2 text-center">Sl. No</th>
+                                       
+                                      
+                                        <th className="px-3 py-2"> Indent No</th>
+                                        <th className="px-3 py-2">Indent Date</th>
+                                        <th className="px-3 py-2 text-right">Items Req</th>
+                                        <th className="px-3 py-2">WH Issue No</th>
+                                        <th className="px-3 py-2">WH Issue Date</th>
+                                        <th className="px-3 py-2 text-right">Items Issued</th>
+                                        <th className="px-3 py-2">Receipt No</th>
+                                        <th className="px-3 py-2">Receipt Date</th>
+                                        <th className="px-3 py-2">R. Status</th>
+                                        <th className="px-3 py-2">Delivery Status</th>
+                                        <th className="px-3 py-2">Delivery Receipt Status</th>
+                                        <th className="px-3 py-2">Drop Date &amp; Time</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-gray-200 bg-white">
+                                    {mergedWhRows.length === 0 ? (
+                                        <tr>
+                                            <td colSpan={18} className="px-4 py-6 text-center text-gray-500">
+                                                No pending warehouse receipt records found for facility ID {whFacilityId || '-'}.
+                                            </td>
+                                        </tr>
+                                    ) : (
+                                        mergedWhRows.map(({ master, delivery }, idx) => (
+                                            <tr
+                                                key={`${master.indentid}-${master.facreceiptid}-${delivery?.voucherid || 'none'}-${idx}`}
+                                                className="hover:bg-slate-50"
+                                            >
+                                                <td className="px-3 py-2 text-center font-semibold text-slate-500">{idx + 1}</td>
+                                                
+                                                <td className="px-3 py-2 font-mono whitespace-nowrap">
+                                                    {displayValue(master.reqno || delivery?.indentno)}
+                                                </td>
+                                                <td className="px-3 py-2 whitespace-nowrap">
+                                                    {master.reqdate
+                                                        ? formatApiDate(master.reqdate)
+                                                        : displayValue(delivery?.indendT_DDMMYY || delivery?.indendt)}
+                                                </td>
+                                                <td className="px-3 py-2 text-right">{displayValue(master.nositemsreq)}</td>
+                                                <td className="px-3 py-2 font-mono whitespace-nowrap">
+                                                    {displayValue(master.whissueno || delivery?.issuevoucher)}
+                                                </td>
+                                                <td className="px-3 py-2 whitespace-nowrap">
+                                                    {master.whissuedt
+                                                        ? formatApiDate(master.whissuedt)
+                                                        : displayValue(delivery?.whissuedT_DDMMYY || delivery?.whissuevoucherdt)}
+                                                </td>
+                                                <td className="px-3 py-2 text-right">{displayValue(master.nositemsissued)}</td>
+                                                <td className="px-3 py-2 font-mono whitespace-nowrap">{displayValue(master.facreceiptno)}</td>
+                                                <td className="px-3 py-2 whitespace-nowrap">{formatApiDate(master.facreceiptdate)}</td>
+                                                <td className="px-3 py-2">
+                                                    <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                                                        master.rstatus === 'C'
+                                                            ? 'bg-emerald-100 text-emerald-800'
+                                                            : 'bg-amber-100 text-amber-800'
+                                                    }`}>
+                                                        {displayValue(master.rstatus)}
+                                                    </span>
+                                                </td>
+                                                <td className="px-3 py-2 whitespace-nowrap">
+                                                    {delivery?.deliverystatus ? (
+                                                        <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-blue-100 text-blue-800">
+                                                            {delivery.deliverystatus}
+                                                        </span>
+                                                    ) : '-'}
+                                                </td>
+                                                <td className="px-3 py-2 whitespace-nowrap">
+                                                    {delivery?.deliveryreceiptstatus ? (
+                                                        <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                                                            String(delivery.deliveryreceiptstatus).toLowerCase() === 'received'
+                                                                ? 'bg-emerald-100 text-emerald-800'
+                                                                : 'bg-amber-100 text-amber-800'
+                                                        }`}>
+                                                            {delivery.deliveryreceiptstatus}
+                                                        </span>
+                                                    ) : '-'}
+                                                </td>
+                                                <td className="px-3 py-2 whitespace-nowrap">
+                                                    {displayValue(delivery?.dropdatetime || delivery?.dropdatE1 || delivery?.dropdate)}
+                                                </td>
+                                               
+                                            </tr>
+                                        ))
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </div>
+            </div>
         </div>
-    )
           </main>
           <Footer />
         </div>

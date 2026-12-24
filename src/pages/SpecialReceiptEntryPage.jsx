@@ -82,6 +82,7 @@ export default function SpecialReceiptEntryPage() {
   const [remarks, setRemarks] = useState('');
   const [savingGeneral, setSavingGeneral] = useState(false);
   const [freezing, setFreezing] = useState(false);
+  const [deletingReceipt, setDeletingReceipt] = useState(false);
 
   const searchInputRef = useRef(null);
   const qtyInputRef = useRef(null);
@@ -593,7 +594,9 @@ export default function SpecialReceiptEntryPage() {
 
     setFreezing(true);
     try {
-      const res = await api.post(`/special-receipt/freeze/${headerInfo.receiptId}`);
+      const res = await api.post('/special-receipt/freeze', {
+        receiptId: headerInfo.receiptId
+      });
       if (res.data && res.data.success) {
         toast.success(res.data.message || 'Receipt Completed Successfully');
         setHeaderInfo(prev => ({ ...prev, status: 'C' }));
@@ -605,6 +608,32 @@ export default function SpecialReceiptEntryPage() {
       toast.error(err.response?.data?.message || 'Failed to complete receipt');
     } finally {
       setFreezing(false);
+    }
+  };
+
+  const handleDeleteReceipt = async () => {
+    if (!headerInfo.receiptId || headerInfo.receiptId === '0') {
+      toast.error('No receipt to delete.');
+      return;
+    }
+    if (!window.confirm('Are you sure you want to delete this receipt?')) {
+      return;
+    }
+
+    setDeletingReceipt(true);
+    try {
+      const res = await api.delete(`/special-receipt/${headerInfo.receiptId}`);
+      if (res.data && res.data.success) {
+        toast.success(res.data.message || 'Receipt deleted successfully');
+        navigate('/special-receipt');
+      } else {
+        toast.error(res.data?.message || 'Failed to delete receipt');
+      }
+    } catch (err) {
+      console.error('Error deleting receipt:', err);
+      toast.error(err.response?.data?.message || 'Failed to delete receipt');
+    } finally {
+      setDeletingReceipt(false);
     }
   };
 
@@ -1535,18 +1564,31 @@ export default function SpecialReceiptEntryPage() {
                       )}
                     </div>
 
-                    {/* Complete Button (Freezing receipt) */}
+                    {/* Complete & Delete Buttons */}
                     {!isCompleted && (
-                      <div className="pt-2">
+                      <div className="pt-2 flex flex-wrap items-center gap-3">
                         <button
                           onClick={handleFreezeReceipt}
-                          disabled={freezing}
+                          disabled={freezing || deletingReceipt}
                           className="inline-flex items-center px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded shadow-sm transition-colors focus:outline-none disabled:opacity-50"
                         >
                           {freezing && (
                             <ArrowPathIcon className="w-4 h-4 animate-spin mr-2" />
                           )}
                           <span>{freezing ? 'Completing...' : 'Complete'}</span>
+                        </button>
+
+                        <button
+                          onClick={handleDeleteReceipt}
+                          disabled={freezing || deletingReceipt}
+                          className="inline-flex items-center gap-1.5 px-6 py-2 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 font-bold text-sm rounded shadow-sm transition-colors focus:outline-none disabled:opacity-50"
+                        >
+                          {deletingReceipt ? (
+                            <ArrowPathIcon className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <TrashIcon className="w-4 h-4" />
+                          )}
+                          <span>{deletingReceipt ? 'Deleting...' : 'Delete Receipt'}</span>
                         </button>
                       </div>
                     )}
