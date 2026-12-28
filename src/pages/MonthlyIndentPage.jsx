@@ -10,6 +10,7 @@ import { generateMonthlyIndentPDF } from '../utils/monthlyIndentPdfGenerator';
 import {
   PlusIcon,
   FolderOpenIcon,
+  EyeIcon,
 } from '@heroicons/react/24/outline';
 
 export default function MonthlyIndentPage() {
@@ -247,11 +248,12 @@ export default function MonthlyIndentPage() {
                           <th rowSpan={2} className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 px-5 py-3.5 text-center align-middle">Request No.</th>
                           <th rowSpan={2} className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 px-5 py-3.5 text-center align-middle">Request Date</th>
                           <th rowSpan={2} className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 px-5 py-3.5 text-center align-middle">Status</th>
-                          <th colSpan={2} className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 px-5 py-3.5 text-center align-middle border-l border-slate-200">Action</th>
+                          <th colSpan={3} className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 px-5 py-3.5 text-center align-middle border-l border-slate-200">Action</th>
                         </tr>
                         <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 text-[10px] uppercase font-bold tracking-wider">
                           <th className="sticky top-[45px] z-10 bg-slate-50 border-b border-slate-200 px-5 py-2 text-center border-l border-slate-200">Download NOC</th>
                           <th className="sticky top-[45px] z-10 bg-slate-50 border-b border-slate-200 px-5 py-2 text-center border-l border-slate-200">Download Indent</th>
+                          <th className="sticky top-[45px] z-10 bg-slate-50 border-b border-slate-200 px-5 py-2 text-center border-l border-slate-200">View</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -364,12 +366,25 @@ export default function MonthlyIndentPage() {
                                   </button>
                                 )}
                               </td>
+
+                              {/* Sub-column 3: View Indent Page (only open, no auto-download) */}
+                              <td className="px-5 py-4 text-center border-l border-slate-100">
+                                <button
+                                  type="button"
+                                  onClick={() => navigate(`/indent/warehouse/print/${nocId}?from=list`)}
+                                  className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 transition shadow-sm hover:shadow"
+                                  title="View Indent Document"
+                                >
+                                  <EyeIcon className="w-3.5 h-3.5" />
+                                  <span>View</span>
+                                </button>
+                              </td>
                             </tr>
                           );
                         })}
                         {indents.length === 0 && (
                           <tr>
-                            <td colSpan={6} className="px-5 py-12 text-center text-slate-400">
+                            <td colSpan={7} className="px-5 py-12 text-center text-slate-400">
                                <FolderOpenIcon className="w-10 h-10 text-slate-300 mx-auto mb-2" />
                                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">No records found</p>
                                <p className="text-xs mt-1">Select alternative filters or click 'Add' to create one.</p>

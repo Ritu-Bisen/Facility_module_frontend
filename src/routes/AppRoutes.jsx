@@ -12,6 +12,9 @@ import { ANALYTICAL_DASHBOARDS } from '../config/analyticalDashboards';
 
 const WardIssuesPage = lazy(() => import('../pages/WardIssuesPage'));
 const AddWardIssuePage = lazy(() => import('../pages/AddWardIssuePage'));
+const WardIssueBacklogsPage = lazy(() => import('../pages/WardIssueBacklogsPage'));
+const AddWardIssueBacklogPage = lazy(() => import('../pages/AddWardIssueBacklogPage'));
+const PrintWardIssueBacklogPage = lazy(() => import('../pages/PrintWardIssueBacklogPage'));
 const AyushWardIssuePage = lazy(() => import('../pages/AyushWardIssuePage'));
 const AddAyushWardIssuePage = lazy(() => import('../pages/AddAyushWardIssuePage'));
 const PrintWardIssuePage = lazy(() => import('../pages/PrintWardIssuePage'));
@@ -244,6 +247,21 @@ export default function AppRoutes() {
       <Route path="/ward-issues" element={
         <ProtectedRoute>
           <WardIssuesPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/ward-issue-backlogs" element={
+        <ProtectedRoute>
+          <WardIssueBacklogsPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/ward-issue-backlogs/add" element={
+        <ProtectedRoute>
+          <AddWardIssueBacklogPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/ward-issue-backlogs/print/:id" element={
+        <ProtectedRoute>
+          <PrintWardIssueBacklogPage />
         </ProtectedRoute>
       } />
       <Route path="/ayush-ward-issue" element={

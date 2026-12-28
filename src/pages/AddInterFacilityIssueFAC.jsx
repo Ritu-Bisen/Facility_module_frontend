@@ -112,6 +112,9 @@ export default function AddInterFacilityIssueFAC() {
   const { id } = useParams();
   const user = useSelector((s) => s.auth.user);
   const facilityId = user?.facilityId;
+  const loggedInFacilityName =
+    user?.facilityName ||
+    [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim();
 
   const [form, setForm] = useState({
     toFacility: '',
@@ -407,7 +410,7 @@ export default function AddInterFacilityIssueFAC() {
     if (reqQty <= 0) { alert("Requested Quantity must be greater than 0"); return; }
     if (issueQty <= 0) { alert("Issue Quantity must be greater than 0"); return; }
     if (issueQty > reqQty) { alert("Issue Quantity cannot be greater than Requested Quantity"); return; }
-    if (issueQty > stock) { alert("Issue Quantity cannot be greater than Facility Stock"); return; }
+    if (issueQty > stock) { alert("Issue Quantity cannot be greater than Donor Stock"); return; }
 
     const payload = {
       issueId: parentIssueId,
@@ -619,10 +622,16 @@ export default function AddInterFacilityIssueFAC() {
                 </div>
 
                 <div className="mt-8 border border-slate-200 rounded-lg shadow-sm bg-white overflow-visible">
-                  <div className="bg-[#1e293b] px-5 py-3 flex justify-between items-center text-sm rounded-t-lg">
+                  <div className="bg-[#1e293b] px-5 py-3 flex flex-wrap justify-between items-center gap-2 text-sm rounded-t-lg">
                     <div className="flex items-center gap-2">
                       <div className="w-2 h-2 rounded-full bg-blue-400"></div>
                       <span className="font-bold text-white tracking-wide">Issue Items List</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-[11px] text-slate-200 bg-slate-800/80 border border-slate-700 px-3 py-1 rounded-md">
+                      <span className="text-slate-400 font-medium">Donor Stock (Your Facility):</span>
+                      <span className="font-semibold text-emerald-300">
+                        {loggedInFacilityName || 'Logged-in Facility'}
+                      </span>
                     </div>
                   </div>
 
@@ -707,8 +716,8 @@ export default function AddInterFacilityIssueFAC() {
                             </td>
                             
                             <td className="px-5 py-6 space-y-4">
-                              <div className="flex items-center gap-2">
-                                <span className="text-slate-600 font-medium">Facility Stock:</span>
+                              <div className="flex items-center gap-2" title="Available stock at your logged-in (donor/issuing) facility">
+                                <span className="text-slate-600 font-medium">Donor Stock:</span>
                                 {row.isLoadingDetails ? (
                                   <div className="w-4 h-4 border-2 border-slate-200 border-t-slate-600 rounded-full animate-spin"></div>
                                 ) : (

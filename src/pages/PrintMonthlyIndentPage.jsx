@@ -1,12 +1,32 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import api from '../api/axios';
 import { generateMonthlyIndentPDF } from '../utils/monthlyIndentPdfGenerator';
 import { ArrowLeftIcon, PrinterIcon } from '@heroicons/react/24/outline';
 
+const getItemCategory = (item) => {
+  if (!item) return 'Drug';
+  const cat = String(item.MCATEGORY || item.mCategory || item.mcategory || item.CATEGORY || item.category || item.MCID || item.mcid || '').trim();
+  const catUpper = cat.toUpperCase();
+  if (catUpper.includes('CONSUM') || cat === '2') return 'Consumable';
+  if (catUpper.includes('REAGENT') || cat === '3') return 'Reagent';
+  if (catUpper.includes('AYUSH') || cat === '4') return 'AYUSH';
+  if (catUpper.includes('DRUG') || cat === '1') return 'Drug';
+
+  const code = String(item.ITEMCODE || item.ItemCode || item.itemCode || '').trim().toUpperCase();
+  if (code.startsWith('C')) return 'Consumable';
+  if (code.startsWith('R')) return 'Reagent';
+  if (code.startsWith('A') && !code.startsWith('AM')) return 'AYUSH';
+  if (code.startsWith('D')) return 'Drug';
+
+  return cat || 'Drug';
+};
+
 export default function PrintMonthlyIndentPage() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const fromSource = searchParams.get('from');
   const navigate = useNavigate();
   const user = useSelector((s) => s.auth.user);
   const [data, setData] = useState(null);
@@ -49,6 +69,17 @@ export default function PrintMonthlyIndentPage() {
     }
   };
 
+  const handleBack = () => {
+    if (fromSource === 'list') {
+      navigate('/indent/warehouse');
+      return;
+    }
+    const targetPath = user?.roleName === 'MC Facility'
+      ? '/indent/warehouse/add-mc'
+      : '/indent/warehouse/add';
+    navigate(id ? `${targetPath}?nocId=${id}` : targetPath);
+  };
+
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen bg-slate-50">
@@ -68,10 +99,10 @@ export default function PrintMonthlyIndentPage() {
           <p className="text-sm font-bold text-red-600">⚠ Error Loading Indent</p>
           <p className="text-xs text-red-500 mt-2">{error || 'Indent not found.'}</p>
           <button
-            onClick={() => navigate('/indent/warehouse')}
+            onClick={handleBack}
             className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 bg-slate-100 px-3.5 py-1.5 rounded-lg"
           >
-            <ArrowLeftIcon className="w-4 h-4" /> Go Back
+            <ArrowLeftIcon className="w-4 h-4" /> {fromSource === 'list' ? 'Back to List' : 'Back to Add Indent'}
           </button>
         </div>
       </div>
@@ -86,10 +117,10 @@ export default function PrintMonthlyIndentPage() {
       {/* Print Controls (Hidden on print) */}
       <div className="flex items-center justify-between mb-8 pb-4 border-b border-slate-200 print:hidden max-w-[1100px] mx-auto">
         <button
-          onClick={() => navigate('/indent/warehouse')}
+          onClick={handleBack}
           className="flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 bg-slate-100 px-3.5 py-2 rounded-xl transition"
         >
-          <ArrowLeftIcon className="w-4 h-4" /> Back to List
+          <ArrowLeftIcon className="w-4 h-4" /> {fromSource === 'list' ? 'Back to List' : 'Back to Add Indent'}
         </button>
         <button
           onClick={() => generateMonthlyIndentPDF(data, user)}
@@ -143,6 +174,7 @@ export default function PrintMonthlyIndentPage() {
                 <th className="py-2.5 px-3 text-center w-12">Sl. No.</th>
                 <th className="py-2.5 px-3 text-left">Item Code</th>
                 <th className="py-2.5 px-3 text-left">Item Name</th>
+                <th className="py-2.5 px-3 text-left">Category</th>
                 <th className="py-2.5 px-3 text-left">Strength</th>
                 <th className="py-2.5 px-3 text-left">Unit</th>
                 <th className="py-2.5 px-3 text-right">Requested Qty</th>
@@ -155,6 +187,7 @@ export default function PrintMonthlyIndentPage() {
                   <td className="py-3 px-3 text-center align-middle font-bold text-xs">{idx + 1}</td>
                   <td className="py-3 px-3 font-mono font-bold text-blue-700">{item.ITEMCODE || item.ItemCode}</td>
                   <td className="py-3 px-3 font-semibold">{item.ITEMNAME || item.ItemName}</td>
+                  <td className="py-3 px-3">{getItemCategory(item)}</td>
                   <td className="py-3 px-3">{item.STRENGTH1 || item.Strength1}</td>
                   <td className="py-3 px-3">{item.UNIT || item.Unit}</td>
                   <td className="py-3 px-3 text-right font-bold">{item.REQUESTEDQTY || item.requestedqty}</td>
@@ -163,7 +196,7 @@ export default function PrintMonthlyIndentPage() {
               ))}
               {items.length === 0 && (
                 <tr>
-                  <td colSpan="7" className="py-6 px-3 text-center text-slate-500 font-semibold">
+                  <td colSpan="8" className="py-6 px-3 text-center text-slate-500 font-semibold">
                     No items in this indent.
                   </td>
                 </tr>

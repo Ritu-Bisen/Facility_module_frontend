@@ -697,10 +697,10 @@ export default function AddMonthlyIndentMCPage() {
               {requestNo && (
                 <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-4 relative z-20 overflow-visible">
                   <div className="flex flex-col md:flex-row md:items-end gap-4 w-full">
-                    {/* Item Category Dropdown */}
+                    {/* Choose Category Dropdown */}
                     <div className="w-full md:w-1/3 space-y-1.5">
                       <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                        Item Category <span className="text-rose-500">*</span>
+                        Choose Category <span className="text-rose-500">*</span>
                       </label>
                       <select
                           value={itemCategory}
@@ -716,10 +716,10 @@ export default function AddMonthlyIndentMCPage() {
                         </select>
                     </div>
 
-                    {/* Item Source Dropdown */}
+                    {/* Stock / AI Status Dropdown */}
                     <div className="w-full md:w-1/3 space-y-1.5">
                       <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                        Item Source <span className="text-rose-500">*</span>
+                        Stock / AI Status <span className="text-rose-500">*</span>
                       </label>
                       <select
                           value={itemType}
@@ -730,8 +730,8 @@ export default function AddMonthlyIndentMCPage() {
                           <option value="fm_item">FM Item</option>
                           <option value="STOCK_AND_AVAILABLE">Stock Out and Available in Warehouse</option>
                           <option value="INDENT_DHS">Indent Given by DHS</option>
-                          <option value="AGAINST_APPROVAL_INDENT">SMHO Approved Indent</option>
-                          <option value="OTHER">Other Items</option>
+                          <option value="AGAINST_APPROVAL_INDENT">CMHO Approved Indent</option>
+                          <option value="OTHER">All Items</option>
                         </select>
                     </div>
 
@@ -739,7 +739,7 @@ export default function AddMonthlyIndentMCPage() {
                     {itemType !== 'OTHER' && (
                       <div className="w-full md:w-1/3 space-y-1.5 relative z-30">
                         <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                          Search Item <span className="text-gray-400 font-normal">(Name, Code, or Type)</span>
+                          Search &amp; Select Item for Indent
                         </label>
                         <SearchDrop 
                           options={[
@@ -1003,7 +1003,7 @@ export default function AddMonthlyIndentMCPage() {
                   </div>
 
                   <div className="flex justify-center gap-4 mt-6">
-                    <button onClick={completeNoc} className="h-8 px-6 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-md shadow">Complete NOC</button>
+                    <button onClick={completeNoc} className="h-8 px-6 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-md shadow">Complete(Freeze) Indent/NOC</button>
                     <button onClick={deleteNoc} className="h-8 px-6 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-md shadow">Delete NOC</button>
                   </div>
                 </div>

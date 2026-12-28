@@ -18,6 +18,36 @@ import {
 } from '@heroicons/react/24/outline';
 import { toast } from 'react-hot-toast';
 
+const getTodayIso = () => {
+  const today = new Date();
+  const dd = String(today.getDate()).padStart(2, '0');
+  const mm = String(today.getMonth() + 1).padStart(2, '0');
+  const yyyy = today.getFullYear();
+  return `${yyyy}-${mm}-${dd}`;
+};
+
+const toIsoDate = (dStr) => {
+  if (!dStr) return '';
+  const trimmed = String(dStr).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const parts = trimmed.replace(/\//g, '-').split('-');
+  if (parts.length === 3 && parts[2].length === 4) {
+    return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+  }
+  return '';
+};
+
+const toDisplayDate = (dStr) => {
+  if (!dStr) return '';
+  const trimmed = String(dStr).trim();
+  if (/^\d{2}-\d{2}-\d{4}$/.test(trimmed)) return trimmed;
+  const parts = trimmed.split('-');
+  if (parts.length === 3 && parts[0].length === 4) {
+    return `${parts[2].padStart(2, '0')}-${parts[1].padStart(2, '0')}-${parts[0]}`;
+  }
+  return trimmed;
+};
+
 export default function SpecialReceiptEntryPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -41,7 +71,7 @@ export default function SpecialReceiptEntryPage() {
   });
 
   const [isEditingHeader, setIsEditingHeader] = useState(rawReceiptId === '0' || mode === 'Create');
-  const [headerDate, setHeaderDate] = useState('');
+  const [headerDate, setHeaderDate] = useState(() => getTodayIso());
   const [headerSpLocation, setHeaderSpLocation] = useState('');
   const [headerError, setHeaderError] = useState('');
   const [spLocations, setSpLocations] = useState([]);
@@ -87,16 +117,11 @@ export default function SpecialReceiptEntryPage() {
   const searchInputRef = useRef(null);
   const qtyInputRef = useRef(null);
   const dropdownRef = useRef(null);
+  const searchRequestSeqRef = useRef(0);
   const [dropdownPos, setDropdownPos] = useState({ top: 0, left: 0, width: 420 });
 
   useEffect(() => {
-    const today = new Date();
-    const dd = String(today.getDate()).padStart(2, '0');
-    const mm = String(today.getMonth() + 1).padStart(2, '0');
-    const yyyy = today.getFullYear();
-    const todayStr = `${dd}-${mm}-${yyyy}`;
-    setHeaderDate(todayStr);
-
+    setHeaderDate(getTodayIso());
     loadInitialData();
   }, [rawReceiptId]);
 
@@ -184,6 +209,7 @@ export default function SpecialReceiptEntryPage() {
 
   const fetchHeaderAndItems = async (recId) => {
     if (!recId || recId === '0') {
+      setHeaderDate(getTodayIso());
       setIsEditingHeader(true);
       return;
     }
@@ -194,7 +220,7 @@ export default function SpecialReceiptEntryPage() {
       if (resHeader.data && resHeader.data.success) {
         const info = resHeader.data.data;
         setHeaderInfo(info);
-        setHeaderDate(info.receiptDate || '');
+        setHeaderDate(toIsoDate(info.receiptDate) || getTodayIso());
         setHeaderSpLocation(info.spLocationId || '');
         setVoucherNo(info.stkRegNo || '');
         setVoucherDate(info.stkRegDate || '');
@@ -245,11 +271,12 @@ export default function SpecialReceiptEntryPage() {
       return;
     }
 
+    const formattedHeaderDate = toDisplayDate(headerDate.trim());
     setSubmittingHeader(true);
     try {
       const res = await api.post('/special-receipt/header', {
         receiptId: headerInfo.receiptId || '0',
-        receiptDate: headerDate.trim(),
+        receiptDate: formattedHeaderDate,
         spLocationId: headerSpLocation
       });
 
@@ -261,7 +288,7 @@ export default function SpecialReceiptEntryPage() {
           ...prev,
           receiptId: String(updated.receiptId),
           receiptNo: updated.receiptNo || prev.receiptNo,
-          receiptDate: updated.receiptDate || headerDate,
+          receiptDate: updated.receiptDate || formattedHeaderDate,
           spLocationId: String(updated.spLocationId),
           receiptFromName: spLocations.find(l => String(l.id) === String(updated.spLocationId))?.name || prev.receiptFromName
         }));
@@ -285,7 +312,7 @@ export default function SpecialReceiptEntryPage() {
 
   const handleCancelHeader = () => {
     if (headerInfo.receiptId !== '0') {
-      setHeaderDate(headerInfo.receiptDate || '');
+      setHeaderDate(toIsoDate(headerInfo.receiptDate) || getTodayIso());
       setHeaderSpLocation(headerInfo.spLocationId || '');
       setIsEditingHeader(false);
     }
@@ -312,18 +339,21 @@ export default function SpecialReceiptEntryPage() {
 
   const handleSearchItems = async (q = '') => {
     setItemSearchQuery(q);
+    const seq = ++searchRequestSeqRef.current;
     setIsSearchingItems(true);
     try {
       const res = await api.get('/special-receipt/search-items', {
         params: { query: q ? q.trim() : '' }
       });
-      if (res.data && res.data.success) {
+      if (seq === searchRequestSeqRef.current && res.data && res.data.success) {
         setItemSearchResults(res.data.data || []);
       }
     } catch (err) {
       console.error('Error searching items:', err);
     } finally {
-      setIsSearchingItems(false);
+      if (seq === searchRequestSeqRef.current) {
+        setIsSearchingItems(false);
+      }
     }
   };
 
@@ -695,14 +725,14 @@ export default function SpecialReceiptEntryPage() {
                         <label className="font-semibold text-gray-700 w-28">Receipt Date:</label>
                         <div>
                           <input
-                            type="text"
+                            type="date"
                             value={headerDate}
+                            max={getTodayIso()}
                             onChange={(e) => {
                               setHeaderDate(e.target.value);
                               if (headerError) setHeaderError('');
                             }}
-                            placeholder="DD-MM-YYYY"
-                            className={`w-32 px-2.5 py-1 text-xs border rounded bg-white focus:outline-none focus:ring-1 ${
+                            className={`w-36 px-2.5 py-1 text-xs border rounded bg-white focus:outline-none focus:ring-1 ${
                               headerError && !headerDate.trim() ? 'border-red-500 ring-2 ring-red-400 bg-red-50' : 'border-gray-300 focus:ring-blue-600'
                             }`}
                           />
@@ -763,7 +793,7 @@ export default function SpecialReceiptEntryPage() {
                         <span className="font-bold text-gray-900">{headerInfo.receiptNo}</span>
                         <span className="mx-3 text-gray-400">|</span>
                         <span className="text-gray-600">Receipt Date: </span>
-                        <span className="font-bold text-gray-900">{headerInfo.receiptDate || headerDate}</span>
+                        <span className="font-bold text-gray-900">{headerInfo.receiptDate || toDisplayDate(headerDate)}</span>
                       </div>
                       <div>
                         <span className="text-gray-600">Receipt From: </span>

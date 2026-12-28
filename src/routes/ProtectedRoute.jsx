@@ -197,6 +197,7 @@ export default function ProtectedRoute({ children }) {
     path.startsWith('/indent') ||
     path.startsWith('/inter-facility') ||
     path.startsWith('/ward-issues') ||
+    path.startsWith('/ward-issue-backlogs') ||
     path.startsWith('/masters') ||
     path.startsWith('/stock') ||
     path.startsWith('/store') ||

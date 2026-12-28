@@ -488,6 +488,26 @@ export default function DaoApprovalPage() {
 
   // Freeze Action (btnComplete_Click)
   const handleFreeze = async () => {
+    if (pendingFacilities.length > 0) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'Facilities Not Submitted',
+        text: `${pendingFacilities.length} facility indent(s) under this DAO have not been submitted/freezed yet.`
+      });
+      return;
+    }
+
+    if (pendingItemsCount > 0 || totalItemsCount === 0) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'Items Pending Approval',
+        text: pendingItemsCount > 0
+          ? `Cannot freeze indent until all items of all facilities under this DAO are approved (${pendingItemsCount} item(s) pending approval).`
+          : 'No approved annual indent items found across facilities under this DAO.'
+      });
+      return;
+    }
+
     const confirm = await Swal.fire({
       title: 'Freeze Annual Indent?',
       text: 'Are you sure you want to freeze and approve the Annual Indent for all Ayush facilities in this district? This action finalizes the approval.',
@@ -548,14 +568,17 @@ export default function DaoApprovalPage() {
             `
           });
         } else if (res.data?.validationError === 'ITEMS_NOT_APPROVED') {
+          if (res.data?.pendingItemsCount !== undefined) {
+            setPendingItemsCount(Number(res.data.pendingItemsCount) || 0);
+          }
           Swal.fire({
             icon: 'error',
             title: 'Items Not Approved',
             html: `
               <div class="text-left text-xs space-y-2">
-                <p class="font-bold text-amber-600">Please approve all items before freezing:</p>
+                <p class="font-bold text-amber-600">${escapeHtml(res.data.message || 'Please approve all items of all facilities under this DAO before freezing:')}</p>
                 <div class="p-2 bg-amber-50 border border-amber-200 rounded text-amber-900 max-h-40 overflow-y-auto font-mono">
-                  ${res.data.detail || 'Unapproved items remain.'}
+                  ${escapeHtml(res.data.detail || 'Unapproved items remain.')}
                 </div>
               </div>
             `
@@ -601,7 +624,9 @@ export default function DaoApprovalPage() {
 
   const handleTabChange = (tab) => {
     setActiveTab(tab);
-    if (tab === 'masOverview' && masList.length === 0) {
+    if (tab === 'general' && selectedFinYear) {
+      fetchDispatchDetails();
+    } else if (tab === 'masOverview' && masList.length === 0) {
       fetchOverviewList();
     }
   };
@@ -633,10 +658,15 @@ export default function DaoApprovalPage() {
                   </div>
                 </div>
 
-                {isCompleted && (
+                {isCompleted ? (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shadow-xs">
                     <CheckCircleIcon className="w-4 h-4 text-emerald-400" />
                     <span>Freezed &amp; Completed</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 shadow-xs">
+                    <ExclamationTriangleIcon className="w-4 h-4 text-amber-400" />
+                    <span>Status: Unfreezed</span>
                   </span>
                 )}
               </div>
@@ -1061,12 +1091,28 @@ export default function DaoApprovalPage() {
                   )}
 
                   <form onSubmit={handleSaveDispatch} className="space-y-4">
-                    {/* Financial Year Display */}
-                    <div className="flex items-center justify-between p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs">
-                      <span className="font-bold text-slate-600">Selected Financial Year:</span>
-                      <span className="font-black text-slate-900">
-                        {finYears.find(y => String(y.accYrSetId) === String(selectedFinYear))?.accYear || selectedFinYear}
-                      </span>
+                    {/* Financial Year & Freeze Status Display */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-slate-600">Selected Financial Year:</span>
+                        <span className="font-black text-slate-900">
+                          {finYears.find(y => String(y.accYrSetId) === String(selectedFinYear))?.accYear || selectedFinYear}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-slate-600">Status:</span>
+                        {isCompleted ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                            <CheckCircleIcon className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>Freezed</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                            <ExclamationTriangleIcon className="w-3.5 h-3.5 text-amber-600" />
+                            <span>Unfreezed</span>
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     {/* Dispatch No */}
@@ -1154,11 +1200,27 @@ export default function DaoApprovalPage() {
                         </ol>
                       </div>
                     )}
+                    {!isCompleted && (pendingItemsCount > 0 || totalItemsCount === 0) && (
+                      <div className="text-left p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 flex items-center justify-between gap-3">
+                        <div className="text-xs font-bold">
+                          {pendingItemsCount > 0
+                            ? `Pending Approval: ${pendingItemsCount} item(s) across facilities under this DAO are not yet approved. You cannot freeze until all items of all facilities are approved.`
+                            : 'No submitted annual indent items found across facilities under this DAO.'}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleTabChange('approval')}
+                          className="shrink-0 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition"
+                        >
+                          Go to Aproval
+                        </button>
+                      </div>
+                    )}
                     <button
                       type="button"
                       onClick={handleFreeze}
-                      disabled={freezing || isCompleted}
-                      className="px-8 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-extrabold rounded-lg text-xs md:text-sm shadow-sm transition disabled:opacity-50 inline-flex items-center gap-2"
+                      disabled={loadingGeneral || freezing || isCompleted || pendingFacilities.length > 0 || pendingItemsCount > 0 || totalItemsCount === 0}
+                      className="px-8 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-extrabold rounded-lg text-xs md:text-sm shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-2"
                     >
                       {freezing ? (
                         <>

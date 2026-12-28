@@ -722,12 +722,9 @@ export default function AddMonthlyIndentPage() {
     if (itemType === 'OTHER') {
       return allDrugs;
     }
+    const source = itemType ? fmItems : allFacilityItems;
     const map = new Map();
-    (fmItems || []).forEach(item => {
-      const id = String(item.ITEMID || item.itemId || item.itemid || '');
-      if (id) map.set(id, item);
-    });
-    (allFacilityItems || []).forEach(item => {
+    (source || []).forEach(item => {
       const id = String(item.ITEMID || item.itemId || item.itemid || '');
       if (id && !map.has(id)) {
         map.set(id, item);
@@ -785,8 +782,8 @@ export default function AddMonthlyIndentPage() {
             </div>
           )}
 
-          <main className="flex-1 overflow-y-auto p-3 md:p-4 bg-slate-100">
-            <div className="w-full max-w-7xl mx-auto space-y-4">
+          <main className="flex-1 overflow-y-auto p-2 md:p-3 bg-slate-100">
+            <div className="w-full space-y-4">
               
               {/* Card 1: Header / Indent Details Form */}
               <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-visible p-3 md:p-4">
@@ -887,14 +884,14 @@ export default function AddMonthlyIndentPage() {
                 </div>
               </div>
 
-              {/* Card 2: Filter Card (Category, Source, Search Item & Action Buttons) */}
-              {requestNo && (
-                <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-visible p-3 md:p-4 space-y-4 relative z-20">
+              {/* Card 2: Combined Search Item & Item Table Section */}
+              <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-visible p-3 md:p-4 space-y-4 relative z-20">
+                {requestNo && (
                   <div className="flex flex-col md:flex-row md:items-end gap-4 w-full">
-                    {/* Item Category */}
+                    {/* Choose Category */}
                     <div className="w-full md:w-1/4 space-y-1.5">
                       <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                        Item Category <span className="text-rose-500">*</span>
+                        Choose Category <span className="text-rose-500">*</span>
                       </label>
                       <select
                         value={itemCategory}
@@ -912,10 +909,10 @@ export default function AddMonthlyIndentPage() {
                       </select>
                     </div>
 
-                    {/* Item Source */}
+                    {/* Stock / AI Status */}
                     <div className="w-full md:w-1/4 space-y-1.5">
                       <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                        Item Source <span className="text-rose-500">*</span>
+                        Stock / AI Status <span className="text-rose-500">*</span>
                       </label>
                       <select
                         value={itemType}
@@ -930,15 +927,15 @@ export default function AddMonthlyIndentPage() {
                         <option value="fm_item">FM Item</option>
                         <option value="STOCK_AND_AVAILABLE">Stock Out and Available in Warehouse</option>
                         <option value="INDENT_DHS">Indent Given by DHS</option>
-                        <option value="AGAINST_APPROVAL_INDENT">SMHO Approved Indent</option>
-                        <option value="OTHER">Other Items</option>
+                        <option value="AGAINST_APPROVAL_INDENT">CMHO Approved Indent</option>
+                        <option value="OTHER">All Items</option>
                       </select>
                     </div>
 
-                    {/* Search Item Dropdown */}
+                    {/* Search & Select Item for Indent Dropdown */}
                     <div className="w-full md:w-1/2 space-y-1.5 relative z-30">
                       <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                        Search Item (Name, Code, or Type)
+                        Search &amp; Select Item for Indent
                       </label>
                       <SearchDrop
                         options={itemOptions}
@@ -951,31 +948,10 @@ export default function AddMonthlyIndentPage() {
                       />
                     </div>
                   </div>
+                )}
 
-                  {/* Complete NOC and Delete NOC buttons centered */}
-                  <div className="flex items-center justify-center gap-4 pt-2">
-                    <button
-                      type="button"
-                      onClick={handleCompleteNoc}
-                      disabled={!editNocIdInternal || savedItems.length === 0}
-                      className="px-8 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-sm rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-teal-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      Complete NOC
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleDeleteNoc}
-                      disabled={!editNocIdInternal}
-                      className="px-8 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-rose-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      Delete NOC
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* GridView: gvItemLst Table (Matches Screenshot 2) */}
-              <div className="overflow-x-auto border border-[#063813] rounded-lg shadow-sm bg-white relative">
+                {/* GridView: gvItemLst Table (Matches Screenshot 2) */}
+                <div className="overflow-x-auto border border-[#063813] rounded-lg shadow-sm bg-white relative">
                 <table className="w-full text-xs text-left border-collapse whitespace-nowrap">
                   <thead className="bg-[#063813] text-white text-[11px] font-bold">
                     <tr>
@@ -983,13 +959,13 @@ export default function AddMonthlyIndentPage() {
                       <th className="px-3 py-2.5 text-left border-r border-[#0d4f1f] min-w-[240px]">Item code & description</th>
                       <th className="px-2 py-2.5 text-center border-r border-[#0d4f1f]">Warehouse<br/>Stock<br/>(ready for<br/>issue)<br/>(in Nos)</th>
                       <th className="px-2 py-2.5 text-center border-r border-[#0d4f1f]">Other<br/>Warehouse<br/>Stock<br/>(ready for<br/>issue)</th>
-                      <th className="px-2 py-2.5 text-center border-r border-[#0d4f1f]">Warehouse<br/>Stock (QC<br/>Pending)<br/>(in Nos)</th>
-                      <th className="px-2 py-2.5 text-center border-r border-[#0d4f1f]">Estimated<br/>date for<br/>QC<br/>Release</th>
                       <th className="px-2 py-2.5 text-center border-r border-[#0d4f1f]">Stock In<br/>Hand<br/>(in Nos)</th>
                       <th className="px-2 py-2.5 text-center border-r border-[#0d4f1f] min-w-[280px]">Annual Indent<br/>Details</th>
                       <th className="px-2 py-2.5 text-center border-r border-[#0d4f1f]">To be<br/>Requested<br/>Qty<br/>(in Nos)</th>
                       <th className="px-3 py-2.5 text-center border-r border-[#0d4f1f] min-w-[120px]">Remarks(if<br/>any)</th>
                       <th className="px-2 py-2.5 text-center border-r border-[#0d4f1f] w-16">Actions</th>
+                      <th className="px-2 py-2.5 text-center border-r border-[#0d4f1f]">Warehouse<br/>Stock (QC<br/>Pending)<br/>(in Nos)</th>
+                      <th className="px-2 py-2.5 text-center border-r border-[#0d4f1f]">Estimated<br/>date for<br/>QC<br/>Release</th>
                       <th className="px-2 py-2.5 text-center border-r border-[#0d4f1f]">To be<br/>Indented<br/>Qty<br/>(in Nos)</th>
                       <th className="px-2 py-2.5 text-center border-r border-[#0d4f1f]">NOC to<br/>be<br/>Granted<br/>Qty<br/>(in Nos)</th>
                       <th className="px-3 py-2.5 text-center min-w-[120px]">CGMSCL<br/>Remarks</th>
@@ -1052,17 +1028,7 @@ export default function AddMonthlyIndentPage() {
                           {activeItem.otherWhStock ?? 0}
                         </td>
 
-                        {/* Column 5: Warehouse Stock (QC Pending) */}
-                        <td className="px-2 py-2 text-center font-bold text-amber-800 border-r border-slate-200">
-                          {activeItem.qcStock ?? 0}
-                        </td>
-
-                        {/* Column 6: Estimated date for QC Release */}
-                        <td className="px-2 py-2 text-center text-slate-600 border-r border-slate-200 text-xs">
-                          {activeItem.estDate || '-'}
-                        </td>
-
-                        {/* Column 7: Stock In Hand (in Nos) input */}
+                        {/* Column 5: Stock In Hand (in Nos) input */}
                         <td className="px-2 py-2 text-center border-r border-slate-200">
                           <input
                             type="number"
@@ -1161,7 +1127,17 @@ export default function AddMonthlyIndentPage() {
                           </div>
                         </td>
 
-                        {/* Column 12: To be Indented Qty */}
+                        {/* Warehouse Stock (QC Pending) */}
+                        <td className="px-2 py-2 text-center font-bold text-amber-800 border-r border-slate-200">
+                          {activeItem.qcStock ?? 0}
+                        </td>
+
+                        {/* Estimated date for QC Release */}
+                        <td className="px-2 py-2 text-center text-slate-600 border-r border-slate-200 text-xs">
+                          {activeItem.estDate || '-'}
+                        </td>
+
+                        {/* To be Indented Qty */}
                         <td className="px-2 py-2 text-center text-slate-400 border-r border-slate-200">-</td>
 
                         {/* Column 13: NOC to be Granted Qty */}
@@ -1242,14 +1218,6 @@ export default function AddMonthlyIndentPage() {
 
                             <td className="px-2 py-2 text-center font-semibold text-slate-700 border-r border-slate-200">
                               {item.OTHERWHSTOCK ?? 0}
-                            </td>
-
-                            <td className="px-2 py-2 text-center font-bold text-amber-800 border-r border-slate-200">
-                              {item.WHSTOCKQCPENDING ?? 0}
-                            </td>
-
-                            <td className="px-2 py-2 text-center text-slate-600 border-r border-slate-200 text-xs">
-                              {item.ESTIMATEDDATE || '-'}
                             </td>
 
                             <td className="px-2 py-2 text-center border-r border-slate-200">
@@ -1387,6 +1355,14 @@ export default function AddMonthlyIndentPage() {
                               </div>
                             </td>
 
+                            <td className="px-2 py-2 text-center font-bold text-amber-800 border-r border-slate-200">
+                              {item.WHSTOCKQCPENDING ?? 0}
+                            </td>
+
+                            <td className="px-2 py-2 text-center text-slate-600 border-r border-slate-200 text-xs">
+                              {item.ESTIMATEDDATE || '-'}
+                            </td>
+
                             <td className="px-2 py-2 text-right font-bold text-slate-700 border-r border-slate-200">
                               {toBeIndented || '-'}
                             </td>
@@ -1404,28 +1380,46 @@ export default function AddMonthlyIndentPage() {
                     )}
                   </tbody>
                 </table>
-              </div>
-
-              {/* Bottom Print / Preview Buttons */}
-              {editNocIdInternal && savedItems.length > 0 && (
-                <div className="flex flex-wrap items-center justify-center gap-3 my-2">
-                  <button
-                    type="button"
-                    onClick={() => window.open(`/indent/warehouse/print/${editNocIdInternal}`, '_blank')}
-                    className="px-5 py-2 bg-[#3f6212] hover:bg-[#365314] text-white text-xs font-bold rounded-lg shadow transition"
-                  >
-                    Preview Indent
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => window.open(`/indent/warehouse/print/${editNocIdInternal}`, '_blank')}
-                    className="px-5 py-2 bg-[#3f6212] hover:bg-[#365314] text-white text-xs font-bold rounded-lg shadow transition"
-                  >
-                    Preview NOC
-                  </button>
                 </div>
-              )}
+
+                {/* Bottom Action & Preview Buttons (Complete, Delete, Preview together) */}
+                {requestNo && (() => {
+                  const openPrintPreview = () => {
+                    const baseUrl = (import.meta.env.BASE_URL || '/ReactFac/').replace(/\/$/, '');
+                    window.open(`${baseUrl}/indent/warehouse/print/${editNocIdInternal}`, '_blank');
+                  };
+                  return (
+                    <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                      <button
+                        type="button"
+                        onClick={handleCompleteNoc}
+                        disabled={!editNocIdInternal || savedItems.length === 0}
+                        className="px-6 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-sm rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-teal-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        Complete(Freeze) Indent/NOC
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleDeleteNoc}
+                        disabled={!editNocIdInternal}
+                        className="px-6 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-rose-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        Delete Indent/NOC
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={openPrintPreview}
+                        disabled={!editNocIdInternal || savedItems.length === 0}
+                        className="px-6 py-2 bg-[#3f6212] hover:bg-[#365314] text-white text-xs font-bold rounded-lg shadow transition disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        Preview Indent/NOC
+                      </button>
+                    </div>
+                  );
+                })()}
+              </div>
 
               {/* Urgent NOC Modal Popup (Exact from CgmsclNoc.aspx modalPopup) */}
               {showUrgentModal && (

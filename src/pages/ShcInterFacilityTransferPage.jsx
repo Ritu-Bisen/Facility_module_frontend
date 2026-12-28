@@ -9,8 +9,7 @@ import api from '../api/axios';
 import { generateWardIssuePDF } from '../utils/wardIssuePdfGenerator';
 import { usePdfPrint } from '../hooks/usePdfPrint';
 import {
-  PlusCircleIcon,
-  FolderOpenIcon
+  PlusCircleIcon
 } from '@heroicons/react/24/outline';
 
 export default function ShcInterFacilityTransferPage() {
@@ -21,7 +20,7 @@ export default function ShcInterFacilityTransferPage() {
   // Filters
   const [accYears, setAccYears] = useState([]);
   const [selectedYear, setSelectedYear] = useState('');
-  const [statusFilter, setStatusFilter] = useState('All'); // 'All', 'Incomplete', 'Completed'
+  const [statusFilter, setStatusFilter] = useState('0'); // '0' (All), 'I' (Incomplete), 'C' (Completed)
 
   // Data
   const [indents, setIndents] = useState([]);
@@ -80,14 +79,16 @@ export default function ShcInterFacilityTransferPage() {
     navigate(`/inter-facility-shc-transfer/add/${indent.NOCID}`);
   };
 
-  const handleEditIssue = (indent) => {
+  const handleEditIssue = (indent, issue) => {
+    const targetIssueId = issue?.IssueID || indent.issueid;
+    const targetIssueNo = issue?.ISSUENO || indent.ISSUENO;
     if (!indent.NOCID || indent.NOCID === 0) {
-      localStorage.setItem('currentInFacIssueId', indent.issueid);
-      localStorage.setItem('currentInFacIssueNo', indent.ISSUENO);
+      localStorage.setItem('currentInFacIssueId', targetIssueId);
+      localStorage.setItem('currentInFacIssueNo', targetIssueNo);
       localStorage.setItem('currentInFacIssueHeaderSaved', 'true');
       navigate('/inter-facility-shc-transfer/direct-add');
     } else {
-      navigate(`/inter-facility-shc-transfer/edit/${indent.issueid}?nocId=${indent.NOCID}`);
+      navigate(`/inter-facility-shc-transfer/edit/${targetIssueId}?nocId=${indent.NOCID}`);
     }
   };
 
@@ -104,8 +105,12 @@ export default function ShcInterFacilityTransferPage() {
               {/* Header Title Banner */}
               <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
                 <div>
-                  <h1 className="text-xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600 tracking-tight">SHC Inter Facility Transfer</h1>
-                  <p className="text-sm text-gray-500 mt-1 font-medium">Issue and Transfer items to SHC facilities against online indents</p>
+                  <h1 className="text-xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600 tracking-tight">
+                    Inter Facility Transfer Against Online Indent
+                  </h1>
+                  <p className="text-sm text-gray-500 mt-1 font-medium">
+                    Issue and Transfer items to SHC facilities against online indents
+                  </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-4 w-full lg:w-auto">
@@ -129,9 +134,9 @@ export default function ShcInterFacilityTransferPage() {
                       onChange={(e) => setStatusFilter(e.target.value)}
                       className="h-10 px-3 border border-slate-200 rounded-xl text-xs bg-slate-50/50 hover:bg-white focus:outline-none focus:ring-4 focus:ring-blue-100 focus:border-blue-500 transition-all font-semibold text-slate-700 w-36"
                     >
-                      <option value="All">All Records</option>
-                      <option value="Incomplete">Incomplete</option>
-                      <option value="Completed">Completed</option>
+                      <option value="0">All</option>
+                      <option value="I">Incomplete</option>
+                      <option value="C">Completed</option>
                     </select>
                   </div>
                   <button
@@ -141,10 +146,11 @@ export default function ShcInterFacilityTransferPage() {
                       localStorage.removeItem('currentInFacIssueHeaderSaved');
                       navigate('/inter-facility-shc-transfer/direct-add');
                     }}
+                    title="Add a Inter Facility Issue"
                     className="group relative inline-flex items-center justify-center px-6 py-2.5 text-sm font-semibold text-white transition-all duration-200 bg-gradient-to-r from-blue-600 to-indigo-600 border border-transparent rounded-full hover:from-blue-700 hover:to-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-600 shadow-md hover:shadow-lg hover:-translate-y-0.5"
                   >
                     <PlusCircleIcon className="w-5 h-5 mr-2 transition-transform group-hover:rotate-90" />
-                    Add Indent
+                    Add Inter Facility Issue
                   </button>
                 </div>
               </div>
@@ -156,106 +162,117 @@ export default function ShcInterFacilityTransferPage() {
                     <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                     <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
                   </svg>
-                  <p className="text-xs font-semibold text-slate-400">Loading data from database…</p>
+                  <p className="text-xs font-semibold text-slate-400">Loading...</p>
                 </div>
               ) : (
-                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                  <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-260px)]">
-                    <table className="w-full text-sm text-left">
-                      <thead className="sticky top-0 z-10 shadow-xs bg-slate-50">
-                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 text-[10px] uppercase font-bold tracking-wider">
-                          <th className="px-5 py-3.5 text-center w-14">Sl.</th>
-                          <th className="px-5 py-3.5 text-left">Facility</th>
-                          <th className="px-5 py-3.5 text-center">Indent No</th>
-                          <th className="px-5 py-3.5 text-center">Indent Date</th>
-                          <th className="px-5 py-3.5 text-center">Status</th>
-                          <th className="px-5 py-3.5 text-center w-[40%]">Issue Details</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {indents.length === 0 ? (
-                           <tr>
-                             <td colSpan="6" className="px-5 py-12 text-center text-slate-400">
-                               <FolderOpenIcon className="w-10 h-10 text-slate-300 mx-auto mb-2" />
-                               <p className="text-xs font-bold uppercase tracking-wider text-slate-500">No data found</p>
-                               <p className="text-xs mt-1">Select alternative filters.</p>
-                             </td>
-                           </tr>
-                        ) : (
-                          indents.map((indent, idx) => {
-                            const hasIssue = indent.issueid && indent.issueid !== 0;
-                            return (
-                              <tr key={`${indent.NOCID}-${indent.issueid}-${idx}`} className="hover:bg-slate-50/50 align-top">
-                                <td className="px-5 py-4 text-center font-bold text-slate-400">{idx + 1}</td>
-                                <td className="px-5 py-4">
-                                  <p className="font-semibold text-slate-800 text-xs">{indent.facilityname || '—'}</p>
-                                </td>
-                                <td className="px-5 py-4 text-center font-mono text-xs font-bold text-slate-600 bg-slate-50/50">{indent.NOCNumber || '—'}</td>
-                                <td className="px-5 py-4 text-center text-xs text-slate-600">{indent.NOCDATE || '—'}</td>
-                                <td className="px-5 py-4 text-center">
-                                  {!hasIssue ? (
-                                    <button
-                                      onClick={() => handleIssueIndent(indent)}
-                                      className="inline-flex items-center justify-center bg-green-500 rounded-full w-6 h-6 text-white hover:bg-green-600 shadow-sm focus:outline-none"
-                                      title="Add Transfer"
-                                    >
-                                      <PlusCircleIcon className="w-4 h-4" />
-                                    </button>
-                                  ) : (
-                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-sm">
-                                      Issued
-                                    </span>
-                                  )}
-                                </td>
-                                <td className="px-5 py-2 text-center">
-                                  {!hasIssue ? (
-                                    <div className="flex items-center justify-center h-full">
-                                      <span className="text-[10px] text-slate-400 italic">No issue created yet</span>
-                                    </div>
-                                  ) : (
-                                    <div className="bg-slate-50 rounded-xl border border-slate-200 overflow-hidden">
-                                      <table className="w-full text-[10px]">
-                                        <thead className="sticky top-0 z-10 shadow-xs bg-slate-50">
-                                          <tr className="bg-slate-100 text-slate-500 uppercase tracking-wider">
-                                            <th className="px-3 py-1.5 text-center font-semibold">Issue No</th>
-                                            <th className="px-3 py-1.5 text-center font-semibold">Issue Date</th>
-                                            <th className="px-3 py-1.5 text-center font-semibold">Status</th>
+                <div>
+                  <div className="inline-block bg-white border border-b-0 border-slate-300 rounded-t px-3 py-1 text-xs font-semibold text-slate-700 -mb-px relative z-10">
+                    Facility Transfer
+                  </div>
+                  <div className="bg-white border border-slate-300 p-2 shadow-sm">
+                    <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-260px)]">
+                      <table className="w-full text-[11px] text-left border-collapse border border-slate-400">
+                        <thead className="sticky top-0 z-10">
+                          <tr className="bg-[#1e40af] text-white font-bold">
+                            <th className="px-2.5 py-2 text-center border border-slate-400 w-14">SL NO</th>
+                            <th className="px-2.5 py-2 text-center border border-slate-400">Facility</th>
+                            <th className="px-2.5 py-2 text-center border border-slate-400">Indent No</th>
+                            <th className="px-2.5 py-2 text-center border border-slate-400">Indent Date</th>
+                            <th className="px-2.5 py-2 text-center border border-slate-400 w-20">Status</th>
+                            <th className="px-2.5 py-2 text-center border border-slate-400 w-[38%]">Issue Details</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {indents.length === 0 ? (
+                            <tr>
+                              <td colSpan="6" className="px-4 py-8 text-center text-slate-600 border border-slate-400 bg-white">
+                                No data found for selected filter conditions
+                              </td>
+                            </tr>
+                          ) : (
+                            indents.map((indent, idx) => {
+                              const issuesList = Array.isArray(indent.issues) && indent.issues.length > 0
+                                ? indent.issues
+                                : (indent.issueid && Number(indent.issueid) !== 0
+                                    ? [{
+                                        IssueID: indent.issueid,
+                                        NOCID: indent.NOCID,
+                                        ISSUENO: indent.ISSUENO,
+                                        ISSUEDATE: indent.ISSUEDATE,
+                                        Status: indent.IssueStatus || 'IN'
+                                      }]
+                                    : []);
+                              const hasIssue = Number(indent.issueid || 0) !== 0 || issuesList.length > 0;
+                              return (
+                                <tr
+                                  key={`${indent.NOCID}-${indent.issueid}-${idx}`}
+                                  className={`${idx % 2 === 0 ? 'bg-white' : 'bg-[#eef2ff]'} hover:bg-blue-50/70 align-middle`}
+                                >
+                                  <td className="px-2.5 py-1.5 text-left text-slate-700 border border-slate-400">{idx + 1}</td>
+                                  <td className="px-2.5 py-1.5 text-left text-slate-800 border border-slate-400">{indent.facilityname || '—'}</td>
+                                  <td className="px-2.5 py-1.5 text-center text-slate-800 border border-slate-400">{indent.NOCNumber || '—'}</td>
+                                  <td className="px-2.5 py-1.5 text-center text-slate-800 border border-slate-400">{indent.NOCDATE || '—'}</td>
+                                  <td className="px-2.5 py-1.5 text-center border border-slate-400">
+                                    {!hasIssue ? (
+                                      <button
+                                        onClick={() => handleIssueIndent(indent)}
+                                        className="inline-flex items-center justify-center bg-blue-600 hover:bg-blue-700 rounded-full w-5 h-5 text-white shadow-2xs focus:outline-none"
+                                        title="Create Inter Facility Transfer"
+                                      >
+                                        <span className="text-sm font-bold leading-none">+</span>
+                                      </button>
+                                    ) : null}
+                                  </td>
+                                  <td className="p-1 text-center border border-slate-400">
+                                    {issuesList.length === 0 ? (
+                                      <div className="bg-white border border-slate-400 px-2 py-1 text-left text-slate-700">
+                                        No data found for selected filter conditions
+                                      </div>
+                                    ) : (
+                                      <table className="w-full text-[11px] border-collapse border border-slate-400 bg-white">
+                                        <thead>
+                                          <tr className="bg-[#1e40af] text-white font-bold">
+                                            <th className="px-2 py-1.5 text-center border border-slate-400">Issue No</th>
+                                            <th className="px-2 py-1.5 text-center border border-slate-400">Issue Date</th>
+                                            <th className="px-2 py-1.5 text-center border border-slate-400">Status</th>
                                           </tr>
                                         </thead>
                                         <tbody>
-                                          <tr>
-                                            <td className="px-3 py-1.5 text-center font-mono font-bold text-slate-600">{indent.ISSUENO}</td>
-                                            <td className="px-3 py-1.5 text-center text-slate-600">{indent.ISSUEDATE}</td>
-                                            <td className="px-3 py-1.5 text-center">
-                                              {indent.Status === 'I' || indent.Status === 'IN' ? (
-                                                <button 
-                                                  onClick={() => handleEditIssue(indent)}
-                                                  className="text-amber-600 hover:text-amber-700 font-bold hover:underline"
-                                                >
-                                                  Incomplete
-                                                </button>
-                                              ) : (
-                                                <button 
-                                                  onClick={() => handlePrint(indent.issueid || indent.IssueID, 'shc')}
-                                                  disabled={isPrinting(indent.issueid || indent.IssueID)}
-                                                  className="text-emerald-600 hover:text-emerald-700 font-bold hover:underline disabled:opacity-60 disabled:cursor-wait"
-                                                >
-                                                  {isPrinting(indent.issueid || indent.IssueID) ? 'Printing...' : 'Completed'}
-                                                </button>
-                                              )}
-                                            </td>
-                                          </tr>
+                                          {issuesList.map((issue) => (
+                                            <tr key={issue.IssueID} className="bg-white">
+                                              <td className="px-2 py-1 text-center text-slate-800 border border-slate-400">{issue.ISSUENO}</td>
+                                              <td className="px-2 py-1 text-center text-slate-800 border border-slate-400">{issue.ISSUEDATE}</td>
+                                              <td className="px-2 py-1 text-center border border-slate-400">
+                                                {issue.Status === 'C' ? (
+                                                  <button
+                                                    onClick={() => handlePrint(issue.IssueID, 'shc')}
+                                                    disabled={isPrinting(issue.IssueID)}
+                                                    className="text-green-700 hover:text-green-800 underline cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+                                                  >
+                                                    {isPrinting(issue.IssueID) ? 'Printing...' : 'Issued'}
+                                                  </button>
+                                                ) : (
+                                                  <button
+                                                    onClick={() => handleEditIssue(indent, issue)}
+                                                    className="text-red-600 hover:text-red-700 underline cursor-pointer"
+                                                  >
+                                                    Incomplete
+                                                  </button>
+                                                )}
+                                              </td>
+                                            </tr>
+                                          ))}
                                         </tbody>
                                       </table>
-                                    </div>
-                                  )}
-                                </td>
-                              </tr>
-                            );
-                          })
-                        )}
-                      </tbody>
-                    </table>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 </div>
               )}

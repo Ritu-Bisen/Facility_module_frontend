@@ -124,6 +124,7 @@ export default function Sidebar() {
 
   const issueOutwardsUrls = new Set([
     '/ward-issues',
+    '/ward-issue-backlogs',
     '/inter-facility-issue',
     '/inter-facility-issue-against-online-indent',
     '/inter-facility-shc-transfer',
@@ -134,6 +135,11 @@ export default function Sidebar() {
 
   const masterUrls = new Set([
     '/masters/facility-wards'
+  ]);
+
+  const stockReportUrls = new Set([
+    '/facility/reports/facholdbatchreport.aspx',
+    '/facility/reports/whbatchblockrport.aspx'
   ]);
 
   const normalizeScreenMapping = (s) => {
@@ -179,9 +185,18 @@ export default function Sidebar() {
       return { ...s, screenName: 'Inter Facility Receipt', screenUrl: '/inter-facility-receipt' };
     }
     if (
+      sUrl === '/ward-issue-backlogs' ||
+      sUrl.includes('/ward-issue-backlogs/') ||
+      sUrl.includes('wardissuebacklog') ||
+      sName === 'ward issue backlog' ||
+      sName === 'ward issue backlogs'
+    ) {
+      return { ...s, screenName: 'Ward Issue Backlogs', screenUrl: '/ward-issue-backlogs' };
+    }
+    if (
       sUrl === '/ward-issues' ||
       sUrl.includes('/ward-issues/') ||
-      (sUrl.includes('wardissue') && !sUrl.includes('ayush')) ||
+      (sUrl.includes('wardissue') && !sUrl.includes('ayush') && !sUrl.includes('backlog')) ||
       sName === 'ward issue' ||
       sName === 'ward issues'
     ) {
@@ -251,6 +266,15 @@ export default function Sidebar() {
     ) {
       return { ...s, screenName: 'Return to Warehouse', screenUrl: '/return-to-warehouse' };
     }
+    if (
+      sUrl === '/facility/reports/facholdbatchreport.aspx' ||
+      sUrl === '/facility/reports/whbatchblockrport.aspx' ||
+      sUrl.includes('facholdbatchreport') ||
+      sUrl.includes('whbatchblockrport') ||
+      sName.includes('hold batch')
+    ) {
+      return { ...s, screenName: 'Hold Batches Report', screenUrl: '/Facility/Reports/FacHoldBatchReport.aspx' };
+    }
     return s;
   };
 
@@ -278,6 +302,7 @@ export default function Sidebar() {
       moduleName: 'Issue/Outwards',
       screens: [
         { screenId: 'io_ward_issue', screenUrl: '/ward-issues', screenName: 'Ward Issue', canView: true },
+        { screenId: 'io_ward_issue_backlogs', screenUrl: '/ward-issue-backlogs', screenName: 'Ward Issue Backlogs', canView: true, alwaysShow: true },
         { screenId: 'io_inter_facility_issue', screenUrl: '/inter-facility-issue', screenName: 'Inter Facility Issue', canView: true },
         { screenId: 'io_inter_facility_vs_indent', screenUrl: '/inter-facility-issue-against-online-indent', screenName: 'Issue Against Facility Indent', canView: true },
         { screenId: 'io_shc_indent_issue', screenUrl: '/inter-facility-shc-transfer', screenName: 'Issue Against SHC/AAM Indent', canView: true },
@@ -429,6 +454,13 @@ export default function Sidebar() {
         { screenId: 'rpt_cgmsc_batch_wise', screenUrl: '/reports/cgmsc-receipt-batch-wise', screenName: 'Receipt from CGMSC - Batch-wise', canView: true },
         { screenId: 'rpt_date_wise_issue', screenUrl: '/reports/date-wise-facility-issue', screenName: 'Date Wise Facility Issue', canView: true }
       ]
+    },
+    {
+      moduleId: 'stock_report_module',
+      moduleName: 'Stock Report',
+      screens: [
+        { screenId: 'sr_hold_batches_report', screenUrl: '/Facility/Reports/FacHoldBatchReport.aspx', screenName: 'Hold Batches Report', canView: true, alwaysShow: true }
+      ]
     }
   ];
 
@@ -473,6 +505,9 @@ export default function Sidebar() {
             return false;
           }
           if (normalizedModName !== 'Master' && masterUrls.has(normalizedUrl)) {
+            return false;
+          }
+          if (normalizedModName.trim().toLowerCase() !== 'stock report' && stockReportUrls.has(normalizedUrl)) {
             return false;
           }
 
@@ -617,19 +652,20 @@ export default function Sidebar() {
         return normalizeScreenMapping(s);
       }).filter(Boolean);
 
-      if (!moduleMap.has(name)) {
+      const existingKey = Array.from(moduleMap.keys()).find((k) => k.toLowerCase() === name.toLowerCase());
+      if (!existingKey) {
         moduleMap.set(name, {
           ...module,
           moduleName: name,
           screens: [...normalizedScreens]
         });
       } else {
-        const existing = moduleMap.get(name);
-        const existingUrls = new Set((existing.screens || []).map((s) => s?.screenUrl).filter(Boolean));
+        const existing = moduleMap.get(existingKey);
+        const existingUrls = new Set((existing.screens || []).map((s) => s?.screenUrl?.toLowerCase()).filter(Boolean));
         normalizedScreens.forEach((screen) => {
-          if (screen && screen.screenUrl && !existingUrls.has(screen.screenUrl)) {
+          if (screen && screen.screenUrl && !existingUrls.has(screen.screenUrl.toLowerCase())) {
             existing.screens.push(screen);
-            existingUrls.add(screen.screenUrl);
+            existingUrls.add(screen.screenUrl.toLowerCase());
           }
         });
       }
@@ -638,9 +674,10 @@ export default function Sidebar() {
     const getModulePriority = (mod) => {
       const modName = (mod?.moduleName || '').trim().toLowerCase();
       if (modName === 'master' || modName === 'masters') return 0;
-      if (mod?.moduleId === 'receipt_inward_module' || modName === 'receipt/inward') return 1;
-      if (mod?.moduleId === 'issue_outwards_module' || modName === 'issue/outwards') return 2;
-      return 3;
+      if (modName === 'indent' || modName === 'indents') return 1;
+      if (mod?.moduleId === 'receipt_inward_module' || modName === 'receipt/inward') return 2;
+      if (mod?.moduleId === 'issue_outwards_module' || modName === 'issue/outwards') return 3;
+      return 4;
     };
 
     return Array.from(moduleMap.values()).sort((a, b) => getModulePriority(a) - getModulePriority(b));
@@ -704,8 +741,7 @@ export default function Sidebar() {
   const bottomMenus = [
     ...(isCmhoUser ? [
       { path: '/aam-facility-performance-monitoring', label: 'AAM Facility Performance Monitoring', Icon: ChartBarIcon }
-    ] : []),
-    { path: '/Facility/Reports/FacHoldBatchReport.aspx', label: 'Hold Batches Report', Icon: ClipboardDocumentListIcon }
+    ] : [])
   ];
 
   const renderNavLink = (item, extraClass = '') => {

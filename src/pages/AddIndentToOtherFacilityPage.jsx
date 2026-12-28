@@ -30,6 +30,9 @@ export default function AddIndentToOtherFacilityPage() {
   const { indentId: editIndentId } = useParams(); // present when editing
   const user = useSelector(s => s.auth.user);
   const isEditMode = !!editIndentId;
+  const loggedInFacilityName =
+    user?.facilityName ||
+    [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim();
 
   // Header form state
   const [accYears, setAccYears]         = useState([]);
@@ -106,7 +109,8 @@ export default function AddIndentToOtherFacilityPage() {
               itemType:      item.itemType,
               packQty:       item.packQty,
               edlType:       item.edlType,
-              facilityStock: item.facStock
+              facilityStock: item.facStock,
+              receiverStock: Number(item.stockInHand) > 0 ? item.stockInHand : (item.liveReceiverStock ?? item.stockInHand ?? 0)
             },
             reqQty:      String(item.requestedQty || ''),
             approvedQty: String(item.approvedQty || ''),
@@ -192,7 +196,7 @@ export default function AddIndentToOtherFacilityPage() {
           Number(row.reqQty), 
           Number(row.approvedQty || row.reqQty), 
           row.itemData?.facilityStock || 0,
-          0, 
+          row.itemData?.receiverStock || 0,
           'I'
         );
       }
@@ -422,8 +426,22 @@ export default function AddIndentToOtherFacilityPage() {
               {/* ── Item Rows (shown after generation) ──────────────────── */}
               {generatedIndentId && (
                 <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                  <div className="bg-[#0f172a] px-4 py-2.5">
-                    <h2 className="text-sm font-bold text-white tracking-wide">Add Items (From Facility Stock)</h2>
+                  <div className="bg-[#0f172a] px-4 py-2.5 flex flex-wrap justify-between items-center gap-2">
+                    <h2 className="text-sm font-bold text-white tracking-wide">Add Items (Donor vs Receiver Stock)</h2>
+                    <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                      <div className="flex items-center gap-1.5 bg-slate-800/80 border border-slate-700 px-2.5 py-1 rounded-md text-slate-200">
+                        <span className="text-slate-400 font-medium">Donor (From Facility):</span>
+                        <span className="font-semibold text-amber-300">
+                          {facilities.find(f => String(f.facilityId) === String(fromFacility))?.facilityName || 'Selected Facility'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 bg-slate-800/80 border border-slate-700 px-2.5 py-1 rounded-md text-slate-200">
+                        <span className="text-slate-400 font-medium">Receiver (Your Facility):</span>
+                        <span className="font-semibold text-emerald-300">
+                          {loggedInFacilityName || 'Logged-in Facility'}
+                        </span>
+                      </div>
+                    </div>
                   </div>
 
                   {loadingItems ? (
@@ -444,7 +462,14 @@ export default function AddIndentToOtherFacilityPage() {
                               <th className="px-4 py-3 bg-slate-50">Item Details</th>
                               <th className="px-4 py-3 bg-slate-50">Strength/SKU/Type</th>
                               <th className="px-4 py-3 text-right bg-slate-50">PackQty</th>
-                              <th className="px-4 py-3 text-right bg-slate-50">Facility Stock</th>
+                              <th className="px-4 py-3 text-right bg-slate-50" title="Available stock at the selected From Facility (Donor)">
+                                Donor Stock
+                                <span className="block text-[9px] font-normal normal-case text-slate-400">(From Facility)</span>
+                              </th>
+                              <th className="px-4 py-3 text-right bg-slate-50" title="Available stock at your logged-in facility (Receiver)">
+                                Receiver Stock
+                                <span className="block text-[9px] font-normal normal-case text-slate-400">(Your Facility)</span>
+                              </th>
                               <th className="px-4 py-3 text-center w-32 bg-slate-50">Req Qty in No.</th>
                               <th className="px-4 py-3 text-center w-32 bg-slate-50">Approved Qty</th>
                               <th className="px-4 py-3 text-center w-28 bg-slate-50">Action</th>
@@ -458,7 +483,7 @@ export default function AddIndentToOtherFacilityPage() {
                             if (unsavedItems.length === 0) {
                               return (
                                 <tr>
-                                  <td colSpan="8" className="p-8 text-center text-slate-500 text-sm font-semibold">
+                                  <td colSpan="9" className="p-8 text-center text-slate-500 text-sm font-semibold">
                                     No unsaved items available to add.
                                   </td>
                                 </tr>
@@ -496,6 +521,9 @@ export default function AddIndentToOtherFacilityPage() {
                                   </td>
                                   <td className="px-4 py-3 text-right text-sm font-bold text-slate-800">
                                     {item.facilityStock ?? '—'}
+                                  </td>
+                                  <td className="px-4 py-3 text-right text-sm font-bold text-emerald-700">
+                                    {item.receiverStock ?? 0}
                                   </td>
                                   <td className="px-4 py-3">
                                     <input
@@ -570,7 +598,14 @@ export default function AddIndentToOtherFacilityPage() {
                               <th className="px-4 py-3 bg-slate-50">Item Details</th>
                               <th className="px-4 py-3 bg-slate-50">Strength/SKU/Type</th>
                               <th className="px-4 py-3 text-right bg-slate-50">PackQty</th>
-                              <th className="px-4 py-3 text-right bg-slate-50">Facility Stock</th>
+                              <th className="px-4 py-3 text-right bg-slate-50" title="Available stock at the selected From Facility (Donor)">
+                                Donor Stock
+                                <span className="block text-[9px] font-normal normal-case text-slate-400">(From Facility)</span>
+                              </th>
+                              <th className="px-4 py-3 text-right bg-slate-50" title="Available stock at your logged-in facility (Receiver)">
+                                Receiver Stock
+                                <span className="block text-[9px] font-normal normal-case text-slate-400">(Your Facility)</span>
+                              </th>
                               <th className="px-4 py-3 text-center w-32 bg-slate-50">Req Qty in No.</th>
                               <th className="px-4 py-3 text-center w-32 bg-slate-50">Approved Qty</th>
                               <th className="px-4 py-3 text-center w-28 bg-slate-50">Action</th>
@@ -582,7 +617,7 @@ export default function AddIndentToOtherFacilityPage() {
                             if (savedRows.length === 0) {
                               return (
                                 <tr>
-                                  <td colSpan="8" className="p-8 text-center text-slate-500 text-sm font-semibold">
+                                  <td colSpan="9" className="p-8 text-center text-slate-500 text-sm font-semibold">
                                     No items saved yet.
                                   </td>
                                 </tr>
@@ -619,6 +654,9 @@ export default function AddIndentToOtherFacilityPage() {
                                   </td>
                                   <td className="px-4 py-3 text-right text-sm font-bold text-slate-800">
                                     {item.facilityStock ?? '—'}
+                                  </td>
+                                  <td className="px-4 py-3 text-right text-sm font-bold text-emerald-700">
+                                    {item.receiverStock ?? 0}
                                   </td>
                                   <td className="px-4 py-3">
                                     <input
