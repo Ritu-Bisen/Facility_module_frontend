@@ -250,6 +250,7 @@ export default function StockRegisterPage() {
                             <th className="px-4 py-4 border-r border-slate-200">Opening</th>
                             <th className="px-4 py-4 border-r border-slate-200">Date</th>
                             <th className="px-4 py-4 border-r border-slate-200">Particular</th>
+                            <th className="px-4 py-4 border-r border-slate-200">Ward / Place</th>
                             <th className="px-4 py-4 border-r border-slate-200">Voucher No</th>
                             <th className="px-4 py-4 border-r border-slate-200">ReceivedQTY</th>
                             <th className="px-4 py-4 border-r border-slate-200">ConsumptionQTY</th>
@@ -265,6 +266,7 @@ export default function StockRegisterPage() {
                               const type = row.TYPE ?? row.type;
                               const trandate = row.TRANDATE ?? row.trandate;
                               const qty = Number(row.QTY ?? row.qty ?? 0);
+                              const place = row.PLACE ?? row.place;
                               const tranno = row.TRANNO ?? row.tranno;
                               
                               let opening = runningClosing;
@@ -294,6 +296,7 @@ export default function StockRegisterPage() {
                                   <td className="px-4 py-3 text-slate-800 border-r border-slate-200">{opening}</td>
                                   <td className="px-4 py-3 text-slate-700 whitespace-nowrap border-r border-slate-200">{trandate}</td>
                                   <td className="px-4 py-3 text-slate-700 border-r border-slate-200">{type}</td>
+                                  <td className="px-4 py-3 text-slate-700 border-r border-slate-200">{place || '—'}</td>
                                   <td className="px-4 py-3 text-slate-700 border-r border-slate-200">{tranno}</td>
                                   <td className="px-4 py-3 text-slate-800 border-r border-slate-200">{received}</td>
                                   <td className="px-4 py-3 text-slate-800 border-r border-slate-200">{consumption}</td>

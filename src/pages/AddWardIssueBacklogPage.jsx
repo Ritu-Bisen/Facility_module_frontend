@@ -136,7 +136,7 @@ function SearchDrop({ options, value, onChange, placeholder, labelKey, valueKey,
   );
 }
 
-function ItemRow({ row, index, facilityId, issueId, allItems, rows, onUpdate, onDelete }) {
+function ItemRow({ row, index, facilityId, issueId, issueDate, allItems, rows, onUpdate, onDelete }) {
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const [loadingStock, setLoadingStock] = useState(false);
@@ -180,6 +180,7 @@ function ItemRow({ row, index, facilityId, issueId, allItems, rows, onUpdate, on
       if (row.issueItemId) {
         await wardIssueBacklogApi.updateIssueItem(row.issueItemId, {
           issueId,
+          issueDate,
           itemId: row.itemId,
           curStock: row.facilityStock || 0,
           allotted: row.requestedQty || 0,
@@ -188,6 +189,7 @@ function ItemRow({ row, index, facilityId, issueId, allItems, rows, onUpdate, on
         setIsEditing(false);
       } else {
         const response = await wardIssueBacklogApi.addIssueItem(issueId, {
+          issueDate,
           itemId: row.itemId,
           curStock: row.facilityStock || 0,
           allotted: row.requestedQty || 0,
@@ -320,7 +322,7 @@ function ItemRow({ row, index, facilityId, issueId, allItems, rows, onUpdate, on
 
     try {
       const [stockRes, detailsRes] = await Promise.all([
-        wardIssueBacklogApi.getFacilityStock(facilityId, id),
+        wardIssueBacklogApi.getFacilityStock(facilityId, id, issueDate),
         wardIssueBacklogApi.getItemDetails(id),
       ]);
 
@@ -754,12 +756,17 @@ export default function AddWardIssueBacklogPage() {
   useEffect(() => {
     if (facilityId) {
       loadWards();
-      loadItems();
       if (!issueId) {
         checkForIncompleteIssue();
       }
     }
   }, [facilityId]);
+
+  useEffect(() => {
+    if (facilityId) {
+      loadItems(form.issueDate);
+    }
+  }, [facilityId, form.issueDate]);
 
   useEffect(() => {
     if (issueId && facilityId) {
@@ -806,9 +813,9 @@ export default function AddWardIssueBacklogPage() {
     }
   }
 
-  async function loadItems() {
+  async function loadItems(issueDateParam = form.issueDate) {
     try {
-      const res = await wardIssueBacklogApi.getItems(facilityId);
+      const res = await wardIssueBacklogApi.getItems(facilityId, issueDateParam);
       setAllItems(res.data || []);
     } catch (e) {
       console.error(e);
@@ -823,13 +830,30 @@ export default function AddWardIssueBacklogPage() {
 
   const handleFormChange = (e) => {
     const { name, value } = e.target;
+    let issueDateChanged = false;
     setForm((p) => {
       const u = { ...p, [name]: value };
-      if (name === 'issueDate' && p.reqDate && p.reqDate > value) u.reqDate = value;
+      if (name === 'reqDate') {
+        u.issueDate = value;
+      } else if (name === 'issueDate' && p.reqDate && p.reqDate > value) {
+        u.reqDate = value;
+      }
+      issueDateChanged = u.issueDate !== p.issueDate;
       localStorage.setItem('currentBacklogIssueForm', JSON.stringify(u));
       return u;
     });
-    setErrors((p) => ({ ...p, [name]: undefined }));
+    if (issueDateChanged) {
+      setRows((prevRows) =>
+        prevRows.some((r) => !r.issueItemId && r.itemId)
+          ? prevRows.map((r) => (r.issueItemId ? r : emptyRow()))
+          : prevRows
+      );
+    }
+    setErrors((p) => ({
+      ...p,
+      [name]: undefined,
+      ...(name === 'reqDate' ? { issueDate: undefined } : {}),
+    }));
   };
 
   const validate = () => {
@@ -862,6 +886,7 @@ export default function AddWardIssueBacklogPage() {
         setHeaderSaved(true);
         localStorage.setItem('currentBacklogIssueHeaderSaved', 'true');
         localStorage.setItem('currentBacklogIssueForm', JSON.stringify(form));
+        await Promise.all([loadItems(form.issueDate), loadSavedItems(issueId)]);
       } else {
         const r = await wardIssueBacklogApi.generateIssueNo(facilityId);
         const no = r.data.issueNo;
@@ -1074,7 +1099,7 @@ export default function AddWardIssueBacklogPage() {
                       name="reqDate"
                       value={form.reqDate}
                       onChange={handleFormChange}
-                      max={form.issueDate || today}
+                      max={today}
                       disabled={headerSaved}
                       className={inp(
                         errors.reqDate,
@@ -1249,6 +1274,7 @@ export default function AddWardIssueBacklogPage() {
                             index={i}
                             facilityId={facilityId}
                             issueId={issueId}
+                            issueDate={form.issueDate}
                             allItems={allItems}
                             rows={rows}
                             onUpdate={updateRow}

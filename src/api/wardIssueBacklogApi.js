@@ -7,9 +7,14 @@ export const wardIssueBacklogApi = {
   getMasItems: () => api.get('/ward-issue/mas-items'),
 
   // Separate Ward Issue Backlog APIs
-  getItems: (facilityId) => api.get(`/ward-issue-backlog/items?facilityId=${facilityId}`),
-  getFacilityStock: (facilityId, itemId) =>
-    api.get(`/ward-issue-backlog/facility-stock?facilityId=${facilityId}&itemId=${itemId}`),
+  getItems: (facilityId, issueDate) =>
+    api.get('/ward-issue-backlog/items', {
+      params: { facilityId, ...(issueDate ? { issueDate } : {}) },
+    }),
+  getFacilityStock: (facilityId, itemId, issueDate) =>
+    api.get('/ward-issue-backlog/facility-stock', {
+      params: { facilityId, itemId, ...(issueDate ? { issueDate } : {}) },
+    }),
   getWards: (facilityId) => api.get(`/ward-issue-backlog/wards?facilityId=${facilityId}`),
   getList: (params) => api.get('/ward-issue-backlog/list', { params }),
   getIncomplete: () => api.get('/ward-issue-backlog/incomplete'),
