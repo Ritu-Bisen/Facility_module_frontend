@@ -53,15 +53,15 @@ function SearchDrop({ options, value, onChange, placeholder, labelKey, valueKey,
   const pick = (o) => { onChange(o[valueKey]); setOpen(false); setQ(''); };
 
   return (
-    <div ref={boxRef} className="relative w-full">
+    <div ref={boxRef} className="relative w-full min-w-0">
       <div
         onClick={openDrop}
-        className={`flex items-center justify-between gap-2 w-full h-8 px-2 rounded border text-xs cursor-pointer select-none transition
+        className={`flex items-center justify-between gap-2 w-full min-h-[2rem] py-1.5 px-2 rounded border text-xs cursor-pointer select-none transition
           ${disabled ? 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed'
             : open     ? 'border-blue-500 ring-1 ring-blue-500 bg-white'
             : 'bg-slate-50 border-slate-300 hover:border-blue-400'}`}
       >
-        <span className={`truncate ${selected ? 'text-gray-800' : 'text-gray-400'}`}>
+        <span className={`min-w-0 flex-1 whitespace-normal break-words [overflow-wrap:anywhere] leading-snug text-left ${selected ? 'text-gray-800' : 'text-gray-400'}`}>
           {selected ? selected[labelKey] : placeholder}
         </span>
         <svg className={`w-3.5 h-3.5 text-gray-400 flex-shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
@@ -94,7 +94,7 @@ function SearchDrop({ options, value, onChange, placeholder, labelKey, valueKey,
                 <li
                   key={o[valueKey] ?? i}
                   onClick={() => pick(o)}
-                  className={`px-2.5 py-1.5 text-xs cursor-pointer hover:bg-blue-50 hover:text-blue-700 border-b border-gray-50 last:border-0
+                  className={`px-2.5 py-1.5 text-xs cursor-pointer hover:bg-blue-50 hover:text-blue-700 border-b border-gray-50 last:border-0 whitespace-normal break-words [overflow-wrap:anywhere]
                     ${String(o[valueKey]) === String(value) ? 'bg-blue-50 text-blue-700 font-semibold' : 'text-gray-700'}`}
                 >
                   {o[labelKey]}
@@ -636,21 +636,21 @@ export default function AddInterFacilityIssueFAC() {
                   </div>
 
                   <div className="overflow-visible">
-                    <table className="w-full text-xs text-left">
+                    <table className="w-full table-fixed text-xs text-left">
                       <thead className="sticky top-0 z-10 shadow-xs bg-slate-50">
                         <tr className="text-slate-500 uppercase font-bold tracking-wider border-b border-slate-200">
-                          <th className="px-5 py-4 text-center w-12">SL.</th>
-                          <th className="px-5 py-4 w-72">ITEM CODE & DESCRIPTION</th>
-                          <th className="px-5 py-4 w-48">STOCK & REQUEST INFO</th>
-                          <th className="px-5 py-4 text-center w-40">QUANTITY TO ISSUE</th>
-                          <th className="px-5 py-4 text-center w-32">ACTION</th>
-                          <th className="px-5 py-4 w-96">BATCH DETAILS</th>
+                          <th className="px-3 py-4 text-center w-12">SL.</th>
+                          <th className="px-4 py-4 w-[28%]">ITEM CODE & DESCRIPTION</th>
+                          <th className="px-4 py-4 w-[16%]">STOCK & REQUEST INFO</th>
+                          <th className="px-3 py-4 text-center w-[15%]">QUANTITY TO ISSUE</th>
+                          <th className="px-3 py-4 text-center w-[11%]">ACTION</th>
+                          <th className="px-4 py-4 w-[26%]">BATCH DETAILS</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         {isItemsLoading ? (
                           <tr>
-                            <td colSpan="8" className="px-4 py-12 text-center">
+                            <td colSpan="6" className="px-4 py-12 text-center">
                               <div className="flex flex-col items-center justify-center">
                                 <div className="w-8 h-8 border-4 border-slate-200 border-t-indigo-600 rounded-full animate-spin"></div>
                                 <p className="mt-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Loading Items...</p>
@@ -659,30 +659,27 @@ export default function AddInterFacilityIssueFAC() {
                           </tr>
                         ) : rows.length === 0 ? (
                           <tr>
-                            <td colSpan="8" className="px-4 py-8 text-center text-slate-500 font-medium bg-slate-50/50">
+                            <td colSpan="6" className="px-4 py-8 text-center text-slate-500 font-medium bg-slate-50/50">
                               No items added yet. Click "Add Another Row" to begin.
                             </td>
                           </tr>
                         ) : (
                           rows.map((row, idx) => (
                           <tr key={row.id} className="hover:bg-slate-50 align-top transition-colors">
-                            <td className="px-5 py-6 text-center font-bold text-slate-700">{idx + 1}</td>
+                            <td className="px-3 py-6 text-center font-bold text-slate-700">{idx + 1}</td>
                             
-                            <td className="px-5 py-6">
+                            <td className="px-4 py-6 min-w-0 break-words [overflow-wrap:anywhere]">
                               {row.issueItemId && !row.isEditing ? (
                                 <>
                                   {/* Read Only Search Box Look for Saved Items */}
                                   <div className="relative mb-3">
-                                    <input 
-                                      type="text" 
-                                      readOnly 
-                                      value={row.details?.itemCode || 'Loading...'} 
-                                      className="w-full h-8 px-3 border border-slate-200 rounded text-xs text-slate-500 bg-slate-50 outline-none" 
-                                    />
+                                    <div className="w-full min-h-[2rem] py-1.5 px-3 pr-8 border border-slate-200 rounded text-xs text-slate-500 bg-slate-50 break-words [overflow-wrap:anywhere]">
+                                      {row.details?.itemCode || 'Loading...'}
+                                    </div>
                                     <MagnifyingGlassIcon className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-2.5" />
                                   </div>
                                   
-                                  <div className="font-bold text-slate-800 text-sm leading-tight mb-2">
+                                  <div className="font-bold text-slate-800 text-sm leading-tight mb-2 break-words [overflow-wrap:anywhere]">
                                     {row.details?.itemName || 'Loading...'}
                                   </div>
                                 </>
@@ -697,7 +694,7 @@ export default function AddInterFacilityIssueFAC() {
                                 />
                               )}
                               
-                              <div className={`grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-[11px] text-slate-500 items-baseline ${!row.issueItemId && 'mt-3'}`}>
+                              <div className={`grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-[11px] text-slate-500 items-baseline min-w-0 break-words [overflow-wrap:anywhere] ${!row.issueItemId && 'mt-3'}`}>
                                 {row.isLoadingDetails ? (
                                   <span className="col-span-2 flex items-center gap-1.5 text-blue-600 font-medium">
                                     <div className="w-3 h-3 border-2 border-blue-200 border-t-blue-600 rounded-full animate-spin"></div>
@@ -705,9 +702,9 @@ export default function AddInterFacilityIssueFAC() {
                                   </span>
                                 ) : (
                                   <>
-                                    <span className="text-blue-600 font-semibold col-span-2">Strength: {row.details?.strength || '—'}</span>
-                                    <span>SKU: <span className="text-blue-600 underline cursor-pointer">{row.details?.unit || '—'}</span></span>
-                                    <span>Type: <span className="font-semibold text-slate-700">{row.details?.type || '—'}</span></span>
+                                    <span className="text-blue-600 font-semibold col-span-2 break-words [overflow-wrap:anywhere]">Strength: {row.details?.strength || '—'}</span>
+                                    <span>SKU: <span className="text-blue-600 underline cursor-pointer break-words [overflow-wrap:anywhere]">{row.details?.unit || '—'}</span></span>
+                                    <span className="break-words [overflow-wrap:anywhere]">Type: <span className="font-semibold text-slate-700">{row.details?.type || '—'}</span></span>
                                     <span className="col-span-2">PackQty: <span className="font-semibold text-slate-700">{row.details?.packQty || '—'}</span></span>
                                     <span className="col-span-2 text-blue-600 font-semibold mt-1">EDL Type: {row.details?.edlType || '—'}</span>
                                   </>
@@ -715,8 +712,8 @@ export default function AddInterFacilityIssueFAC() {
                               </div>
                             </td>
                             
-                            <td className="px-5 py-6 space-y-4">
-                              <div className="flex items-center gap-2" title="Available stock at your logged-in (donor/issuing) facility">
+                            <td className="px-4 py-6 space-y-4">
+                              <div className="flex flex-wrap items-center gap-2" title="Available stock at your logged-in (donor/issuing) facility">
                                 <span className="text-slate-600 font-medium">Donor Stock:</span>
                                 {row.isLoadingDetails ? (
                                   <div className="w-4 h-4 border-2 border-slate-200 border-t-slate-600 rounded-full animate-spin"></div>
@@ -731,25 +728,25 @@ export default function AddInterFacilityIssueFAC() {
                                   value={row.reqQty}
                                   disabled={row.issueItemId && !row.isEditing}
                                   onChange={(e) => handleRowQtyChange(row.id, 'reqQty', e.target.value)}
-                                  className="w-24 px-3 py-1.5 border border-slate-200 rounded text-slate-700 bg-white focus:ring-1 focus:ring-blue-500 outline-none transition-shadow disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed" 
+                                  className="w-full max-w-[6rem] px-3 py-1.5 border border-slate-200 rounded text-slate-700 bg-white focus:ring-1 focus:ring-blue-500 outline-none transition-shadow disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed" 
                                 />
                               </div>
                             </td>
                             
-                            <td className="px-5 py-6">
-                              <div className="flex items-center gap-3">
+                            <td className="px-3 py-6">
+                              <div className="flex flex-wrap items-center justify-center gap-2">
                                 <span className="text-slate-600 font-medium">Issue Qty in No.:</span>
                                 <input 
                                   type="number" 
                                   value={row.issueQty}
                                   disabled={row.issueItemId && !row.isEditing}
                                   onChange={(e) => handleRowQtyChange(row.id, 'issueQty', e.target.value)}
-                                  className="w-20 px-3 py-1.5 border border-slate-200 rounded text-slate-700 bg-white focus:ring-1 focus:ring-blue-500 outline-none shadow-sm transition-shadow disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed" 
+                                  className="w-full max-w-[5rem] px-3 py-1.5 border border-slate-200 rounded text-slate-700 bg-white focus:ring-1 focus:ring-blue-500 outline-none shadow-sm transition-shadow disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed" 
                                 />
                               </div>
                             </td>
                             
-                            <td className="px-5 py-6 text-center">
+                            <td className="px-3 py-6 text-center">
                                 <div className="flex items-center justify-center gap-2">
                                   {row.issueItemId && !row.isEditing ? (
                                     <>
@@ -780,12 +777,12 @@ export default function AddInterFacilityIssueFAC() {
                                 </div>
                             </td>
                             
-                            <td className="px-5 py-6">
+                            <td className="px-4 py-6">
                               {row.issueItemId ? (
-                                <table className="w-full text-[10px] text-center border-collapse border border-slate-200 shadow-sm">
+                                <table className="w-full table-fixed text-[10px] text-center border-collapse border border-slate-200 shadow-sm">
                                   <thead className="sticky top-0 z-10 shadow-xs bg-[#1e40af] text-white font-bold">
                                     <tr>
-                                      <th className="p-1.5 border-r border-slate-600/30">Sl.<br/>No.</th>
+                                      <th className="p-1.5 border-r border-slate-600/30 w-8">Sl.<br/>No.</th>
                                       <th className="p-1.5 border-r border-slate-600/30">Batch<br/>No.</th>
                                       <th className="p-1.5 border-r border-slate-600/30">Mfg<br/>date</th>
                                       <th className="p-1.5 border-r border-slate-600/30">Exp<br/>Date</th>
@@ -797,10 +794,10 @@ export default function AddInterFacilityIssueFAC() {
                                     {row.batches && row.batches.length > 0 ? row.batches.map((b, bIdx) => (
                                       <tr key={bIdx} className="hover:bg-slate-50">
                                         <td className="p-2 border border-slate-200 font-medium text-slate-500">{bIdx + 1}</td>
-                                        <td className="p-2 border border-slate-200 font-bold text-slate-700">{b.BATCHNO || b.batchNo}</td>
+                                        <td className="p-2 border border-slate-200 font-bold text-slate-700 break-words [overflow-wrap:anywhere]">{b.BATCHNO || b.batchNo}</td>
                                         <td className="p-2 border border-slate-200 text-slate-500">{formatDateDDMMYYYY(b.MFGDATE || b.mfgDate)}</td>
                                         <td className="p-2 border border-slate-200 text-red-600 font-bold">{formatDateDDMMYYYY(b.EXPDATE || b.expDate)}</td>
-                                        <td className="p-2 border border-slate-200 text-slate-500" title={b.STOCKLOCATION || b.stockLocation || '—'}>{b.STOCKLOCATION || b.stockLocation || '—'}</td>
+                                        <td className="p-2 border border-slate-200 text-slate-500 break-words [overflow-wrap:anywhere]" title={b.STOCKLOCATION || b.stockLocation || '—'}>{b.STOCKLOCATION || b.stockLocation || '—'}</td>
                                         <td className="p-2 border border-slate-200 font-bold text-slate-800">{b.ISSUEQTY || b.issueQty || 0}</td>
                                       </tr>
                                     )) : (
@@ -909,7 +906,7 @@ export default function AddInterFacilityIssueFAC() {
               <div className="space-y-2">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Items to Issue ({rows.filter((r) => r.issueItemId).length})</h4>
                 <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
-                  <table className="w-full text-left text-xs">
+                  <table className="w-full table-fixed text-left text-xs">
                     <thead className="sticky top-0 z-10 shadow-xs bg-slate-50">
                       <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider">
                         <th className="px-4 py-2.5 text-center w-12">Sl.</th>
@@ -922,7 +919,7 @@ export default function AddInterFacilityIssueFAC() {
                       {rows.filter((r) => r.issueItemId).map((row, index) => (
                         <tr key={index} className="hover:bg-slate-50/50">
                           <td className="px-4 py-2 text-center text-slate-400 font-semibold">{index + 1}</td>
-                          <td className="px-4 py-2">
+                          <td className="px-4 py-2 break-words [overflow-wrap:anywhere]">
                             <span className="font-semibold text-slate-800">{row.details?.itemCode || ''}</span> - {row.details?.itemName || ''}
                           </td>
                           <td className="px-4 py-2 text-center font-medium">{row.reqQty}</td>

@@ -1,5 +1,6 @@
 import { getDefaultFinYearId } from '../utils/indentYearHelper';
 import Header from '../components/layout/Header';
+import { syncMonthlyIndentUserType } from '../utils/monthlyIndentUserType';
 import Sidebar from '../components/layout/Sidebar';
 import Footer from '../components/layout/Footer';
 import React, { useState, useEffect, useRef } from 'react';
@@ -183,6 +184,10 @@ export default function AddMonthlyIndentMCPage() {
     nocItemId: null,
     remark: '',
   });
+
+  useEffect(() => {
+    syncMonthlyIndentUserType(user);
+  }, [user]);
 
   useEffect(() => {
     api.get('/monthly-indent/item-categories').then(res => setItemCategories(res.data || [])).catch(e => console.error(e));

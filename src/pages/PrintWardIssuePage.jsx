@@ -134,14 +134,14 @@ export default function PrintWardIssuePage() {
 
         {/* Items list table */}
         <div className="py-6 overflow-x-auto">
-          <table className="w-full border border-slate-300 border-collapse text-xs">
+          <table className="w-full table-fixed border border-slate-300 border-collapse text-xs">
             <thead>
               <tr className="bg-[#1e3e2c] text-white font-bold uppercase tracking-wider text-[10px] divide-x divide-slate-400">
                 <th className="py-2.5 px-3 text-center w-12">Sl. No.</th>
                 <th className="py-2.5 px-3 text-left">Item code & description</th>
-                <th className="py-2.5 px-3 text-left w-60">Issue Info</th>
-                <th className="py-2.5 px-3 text-left w-52">Quantity</th>
-                <th className="py-2.5 px-3 text-left w-[380px]">Batches</th>
+                <th className="py-2.5 px-3 text-left w-48">Issue Info</th>
+                <th className="py-2.5 px-3 text-left w-36">Quantity</th>
+                <th className="py-2.5 px-3 text-left w-[340px]">Batches</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-300 bg-white">
@@ -151,13 +151,13 @@ export default function PrintWardIssuePage() {
                   <td className="py-3 px-3 text-center align-middle font-bold text-slate-800 text-xs">{idx + 1}</td>
                   
                   {/* Item code & description */}
-                  <td className="py-3 px-3 space-y-1.5">
-                    <p className="font-bold text-xs flex items-center gap-1.5 flex-wrap">
-                      <span className="text-blue-700 hover:text-blue-800 underline cursor-pointer">{item.ItemCode}</span>
+                  <td className="py-3 px-3 space-y-1.5 min-w-0 break-words [overflow-wrap:anywhere]">
+                    <p className="font-bold text-xs flex items-center gap-1.5 flex-wrap break-words [overflow-wrap:anywhere]">
+                      <span className="text-blue-700 hover:text-blue-800 underline cursor-pointer break-words [overflow-wrap:anywhere]">{item.ItemCode}</span>
                       <svg className="w-3.5 h-3.5 text-blue-950 inline-block fill-current" viewBox="0 0 24 24">
                         <path d="M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/>
                       </svg>
-                      <span className="text-blue-700 hover:text-blue-800 underline cursor-pointer">{item.ItemName}</span>
+                      <span className="text-blue-700 hover:text-blue-800 underline cursor-pointer break-words [overflow-wrap:anywhere]">{item.ItemName}</span>
                     </p>
                     <div className="text-[10px] text-slate-600 font-bold flex flex-wrap items-center gap-x-2 gap-y-0.5">
                       <span>Strength: <span className="text-blue-700 hover:text-blue-800 underline cursor-pointer">{item.Strength || '500 mg'}</span></span>

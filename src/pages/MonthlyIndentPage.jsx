@@ -1,5 +1,6 @@
 import { getDefaultFinYearId } from '../utils/indentYearHelper';
 import Header from '../components/layout/Header';
+import { syncMonthlyIndentUserType } from '../utils/monthlyIndentUserType';
 import Sidebar from '../components/layout/Sidebar';
 import Footer from '../components/layout/Footer';
 import React, { useState, useEffect } from 'react';
@@ -31,6 +32,11 @@ export default function MonthlyIndentPage() {
   const [loadingData, setLoadingData] = useState(false);
   const [downloadingId, setDownloadingId] = useState(null);
   const [isCheckingAdd, setIsCheckingAdd] = useState(false);
+  const [monthlyUserType, setMonthlyUserType] = useState(() => syncMonthlyIndentUserType(user));
+
+  useEffect(() => {
+    setMonthlyUserType(syncMonthlyIndentUserType(user));
+  }, [user]);
 
   const handleDownload = async (nocId, docType) => {
     if (!nocId) {
@@ -171,7 +177,12 @@ export default function MonthlyIndentPage() {
               {/* Header Section */}
               <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
                 <div>
-                  <h1 className="text-xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600 tracking-tight">Indent to Warehouse</h1>
+                  <div className="flex items-center gap-2.5">
+                    <h1 className="text-xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600 tracking-tight">Indent to Warehouse</h1>
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200">
+                      {monthlyUserType}
+                    </span>
+                  </div>
                   <p className="text-sm text-gray-500 mt-1 font-medium">Manage and view indent to warehouse</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-4 w-full lg:w-auto">

@@ -58,7 +58,7 @@ export const authSlice = createSlice({
         'facilityTypeId', 'facilitytypeid', 'facilityType', 'facilityTypeCode',
         'facilityTypeName', 'facilityTypeID', 'hodId', 'hodid', 'districtId',
         'districtid', 'whid', 'warehouseId', 'warehouseid', 'facilityId', 'facilityid',
-        'menus', 'userMenuData', 'currentIssueId', 'currentIssueNo',
+        'menus', 'userMenuData', 'monthlyIndentUserType', 'currentIssueId', 'currentIssueNo',
         'currentIssueHeaderSaved', 'currentIssueForm'
       ];
       keysToClear.forEach(k => {
@@ -106,7 +106,7 @@ export const authSlice = createSlice({
         'facilityTypeId', 'facilitytypeid', 'facilityType', 'facilityTypeCode',
         'facilityTypeName', 'facilityTypeID', 'hodId', 'hodid', 'districtId',
         'districtid', 'whid', 'warehouseId', 'warehouseid', 'facilityId', 'facilityid',
-        'menus', 'userMenuData', 'currentIssueId', 'currentIssueNo',
+        'menus', 'userMenuData', 'monthlyIndentUserType', 'currentIssueId', 'currentIssueNo',
         'currentIssueHeaderSaved', 'currentIssueForm'
       ];
       keysToClear.forEach(k => {

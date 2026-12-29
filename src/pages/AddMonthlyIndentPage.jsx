@@ -1,4 +1,5 @@
 import { getDefaultFinYearId } from '../utils/indentYearHelper';
+import { MONTHLY_INDENT_USER_TYPE_KEY, syncMonthlyIndentUserType } from '../utils/monthlyIndentUserType';
 import Header from '../components/layout/Header';
 import Sidebar from '../components/layout/Sidebar';
 import Footer from '../components/layout/Footer';
@@ -199,6 +200,10 @@ export default function AddMonthlyIndentPage() {
   const [editingQty, setEditingQty] = useState('');
   const [editingStockInHand, setEditingStockInHand] = useState('');
   const [editingRemarks, setEditingRemarks] = useState('');
+
+  useEffect(() => {
+    syncMonthlyIndentUserType(user);
+  }, [user]);
 
   useEffect(() => {
     if (facilityId) {
@@ -527,6 +532,7 @@ export default function AddMonthlyIndentPage() {
 
   const submitSaveActiveItem = async (reqQty, unitCount, urgentChoice = null, urgentRemarkText = null) => {
     setSavingActiveItem(true);
+    const currentUserType = localStorage.getItem(MONTHLY_INDENT_USER_TYPE_KEY) || syncMonthlyIndentUserType(user);
     try {
       const res = await api.post(`/monthly-indent/${editNocIdInternal}/items`, {
         itemId: activeItem.itemId,
@@ -534,7 +540,8 @@ export default function AddMonthlyIndentPage() {
         stockInHand: activeItem.stockInHand,
         itemRemarks: activeItem.itemRemarks,
         urgentNoc: urgentChoice,
-        urgentRemark: urgentRemarkText
+        urgentRemark: urgentRemarkText,
+        userType: currentUserType
       });
 
       if (res.data?.requiresConfirmation) {
@@ -569,7 +576,7 @@ export default function AddMonthlyIndentPage() {
         ESTIMATEDDATE: activeItem.estDate || '-',
         BOOKEDQTY: reqQty,
         APPROVEDQTY: 0,
-        CGMSCLREMARKS: 'Indent Placed',
+        CGMSCLREMARKS: currentUserType === 'DHS' ? '' : 'Indent Placed',
         STOCKINHAND: activeItem.stockInHand || 0,
         ITEMREMARKS: activeItem.itemRemarks || '',
         REMARKS: activeItem.itemRemarks || '',
@@ -617,13 +624,15 @@ export default function AddMonthlyIndentPage() {
     }
 
     setUpdatingItemId(nocItemId);
+    const currentUserType = localStorage.getItem(MONTHLY_INDENT_USER_TYPE_KEY) || syncMonthlyIndentUserType(user);
     try {
       const res = await api.put(`/monthly-indent/items/${nocItemId}`, {
         requestedqty: reqQty,
         stockInHand: editingStockInHand,
         itemRemarks: editingRemarks,
         urgentNoc: urgentChoice,
-        urgentRemark: urgentRemarkText
+        urgentRemark: urgentRemarkText,
+        userType: currentUserType
       });
       if (res.data?.requiresConfirmation) {
         setItemUrgentModal({
@@ -687,10 +696,12 @@ export default function AddMonthlyIndentPage() {
 
   const executeCompleteNoc = async (isUrgent = 'N') => {
     setShowUrgentModal(false);
+    const currentUserType = localStorage.getItem(MONTHLY_INDENT_USER_TYPE_KEY) || syncMonthlyIndentUserType(user);
     try {
       await api.post(`/monthly-indent/${editNocIdInternal}/complete`, {
         urgentNoc: isUrgent,
-        urgentRemark: urgentRemark
+        urgentRemark: urgentRemark,
+        userType: currentUserType
       });
       alert('Monthly Indent marked as Completed');
       navigate('/indent/warehouse');
@@ -903,7 +914,12 @@ export default function AddMonthlyIndentPage() {
                         className="w-full h-10 px-3 border border-slate-200 rounded-xl text-sm bg-slate-50 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-100 transition-all font-semibold text-slate-700"
                       >
                         <option value="">Select Item Category</option>
-                        {itemCategories.filter(cat => !cat.MCATEGORY?.toUpperCase().includes('AYUSH')).map(cat => (
+                        {itemCategories
+                          .filter(cat => {
+                            const isAyushUser = (localStorage.getItem(MONTHLY_INDENT_USER_TYPE_KEY) || syncMonthlyIndentUserType(user)) === 'AYUSH';
+                            return isAyushUser ? true : !cat.MCATEGORY?.toUpperCase().includes('AYUSH');
+                          })
+                          .map(cat => (
                           <option key={cat.MCID} value={cat.MCID}>{cat.MCATEGORY}</option>
                         ))}
                       </select>

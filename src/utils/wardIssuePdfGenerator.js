@@ -113,14 +113,28 @@ export const generateWardIssuePDF = async (idOrData, type = 'ward') => {
     currentY += Math.max(splitReqBy.length * 11, 16);
 
     // --- Table ---
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+
+    const wrapLines = (text, maxWidth) => {
+      const str = String(text || '—');
+      return doc.splitTextToSize(str, maxWidth).join('\n');
+    };
+
     const tableBody = items.map((item, idx) => {
-      const batchesText = (item.batches || []).map(b => 
-        `Batch: ${b.BatchNo || '—'} | Qty: ${b.IssueQty || 0} | Exp: ${fmtDate(b.ExpDate)} | Loc: ${b.StockLocation || '—'}`
+      const batchesText = (item.batches || []).map(b =>
+        wrapLines(
+          `Batch: ${b.BatchNo || '—'} | Qty: ${b.IssueQty || 0} | Exp: ${fmtDate(b.ExpDate)} | Loc: ${b.StockLocation || '—'}`,
+          162
+        )
       ).join('\n');
+
+      const itemTitle = wrapLines(`${item.ItemCode || ''} - ${item.ItemName || ''}`, 142);
+      const itemMeta = wrapLines(`Strength: ${item.Strength || '—'} | SKU: ${item.SKU || '—'}`, 142);
 
       return [
         idx + 1,
-        `${item.ItemCode || ''} - ${item.ItemName || ''}\nStrength: ${item.Strength || '—'} | SKU: ${item.SKU || '—'}`,
+        `${itemTitle}\n${itemMeta}`,
         `Stock: ${item.CurrentStock !== undefined && item.CurrentStock !== null ? Number(item.CurrentStock).toLocaleString('en-IN') : '0'}\nReq Qty: ${item.Allotted || '0'}`,
         item.IssueQty || '0',
         batchesText || '—'
@@ -132,13 +146,15 @@ export const generateWardIssuePDF = async (idOrData, type = 'ward') => {
       head: [['Sl. No.', 'Item Details', 'Stock & Request Info', 'Issue Qty', 'Batches Details']],
       body: tableBody,
       theme: 'grid',
-      styles: { fontSize: 8, cellPadding: 4, lineColor: [200, 200, 200], lineWidth: 0.5 },
+      tableWidth: 515,
+      styles: { fontSize: 8, cellPadding: 4, lineColor: [200, 200, 200], lineWidth: 0.5, overflow: 'linebreak' },
       headStyles: { fillColor: [30, 62, 44], textColor: [255, 255, 255], fontStyle: 'bold' },
       columnStyles: {
         0: { halign: 'center', cellWidth: 35 },
         1: { cellWidth: 150 },
         2: { cellWidth: 100 },
-        3: { halign: 'right', cellWidth: 60 }
+        3: { halign: 'right', cellWidth: 60 },
+        4: { cellWidth: 170 }
       }
     });
 
