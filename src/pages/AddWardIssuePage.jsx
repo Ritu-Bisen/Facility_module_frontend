@@ -252,6 +252,11 @@ function ItemRow({ row, index, facilityId, issueId, allItems, rows, onUpdate, on
         name = parts[1]?.trim() || '';
       }
       label = `${code} - ${name}`;
+    } else if (it.itemcode || it.ITEMCODE) {
+      code = String(it.itemcode ?? it.ITEMCODE ?? '').trim();
+      name = String(it.itemname ?? it.ITEMNAME ?? '').trim();
+      strength = String(it.strength1 ?? it.STRENGTH1 ?? '').trim();
+      label = code ? `${code} - ${name}` : name;
     } else {
       const parsed = splitLabel(label);
       code = parsed.code;
@@ -729,8 +734,18 @@ export default function AddWardIssuePage() {
 
   async function loadItems() {
     try {
-      const res = await api.get(`/facility/items/${facilityId}?inStockOnly=true`);
-      setAllItems(res.data || []);
+      const [facRes, allDrugsRes] = await Promise.all([
+        api.get(`/facility/items/${facilityId}`).catch(() => ({ data: [] })),
+        api.get('/items/drugs').catch(() => ({ data: [] })),
+      ]);
+      const facItems = Array.isArray(facRes.data) ? facRes.data : [];
+      const masterItems = Array.isArray(allDrugsRes.data) ? allDrugsRes.data : [];
+      const seen = new Set(facItems.map((it) => String(it.itemid ?? it.ITEMID)));
+      const merged = [
+        ...facItems,
+        ...masterItems.filter((it) => !seen.has(String(it.itemid ?? it.ITEMID))),
+      ];
+      setAllItems(merged);
     } catch (e) { console.error(e); }
   }
 

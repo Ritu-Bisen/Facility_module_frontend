@@ -5,7 +5,7 @@ import Footer from '../components/layout/Footer';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { getFinancialYears, getWarehouseIndents, createWarehouseReceipt } from '../api/warehouseReceiptApi';
 import { getDefaultFinYearId } from '../utils/indentYearHelper';
-import { PlusCircleIcon, ArrowPathIcon, XMarkIcon, CalendarDaysIcon } from '@heroicons/react/24/outline';
+import { PlusCircleIcon, ArrowPathIcon, XMarkIcon, CalendarDaysIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import { toast } from 'react-hot-toast';
 
 export default function WarehouseReceiptFAC() {
@@ -27,6 +27,7 @@ export default function WarehouseReceiptFAC() {
 
     const [filterPending, setFilterPending] = useState(location.state?.filterPending || false);
     const [filterIndentNo, setFilterIndentNo] = useState(location.state?.filterIndentNo || null);
+    const [filterWhIssueNo, setFilterWhIssueNo] = useState(location.state?.filterWhIssueNo || '');
     const skipNextYearFetchRef = useRef(false);
 
     const getTodayYMD = () => {
@@ -244,8 +245,12 @@ export default function WarehouseReceiptFAC() {
         if (filterIndentNo) {
             list = list.filter(i => String(i.indentNo || '').toLowerCase() === String(filterIndentNo).toLowerCase());
         }
+        const whIssueSearch = filterWhIssueNo.trim().toLowerCase();
+        if (whIssueSearch) {
+            list = list.filter(i => String(i.whIssueNo || '').toLowerCase().includes(whIssueSearch));
+        }
         return list;
-    }, [indents, filterPending, filterIndentNo]);
+    }, [indents, filterPending, filterIndentNo, filterWhIssueNo]);
 
     const selectedReceiptBounds = useMemo(
         () => getReceiptDateBounds(selectedIndent),
@@ -292,18 +297,45 @@ export default function WarehouseReceiptFAC() {
                         )}
                     </div>
                 </div>
-                <div className="flex items-center gap-3">
-                    <label htmlFor="finYear" className="text-sm font-semibold text-slate-700 whitespace-nowrap">Fin. Year</label>
-                    <select
-                        id="finYear"
-                        value={selectedYear}
-                        onChange={(e) => setSelectedYear(e.target.value)}
-                        className="bg-white text-slate-700 border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 py-2 pl-4 pr-10 text-sm font-medium shadow-sm transition-all hover:bg-slate-50 cursor-pointer"
-                    >
-                        {finYears.map(year => (
-                            <option key={year.id} value={year.id}>{year.year}</option>
-                        ))}
-                    </select>
+                <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex items-center gap-2">
+                        <label htmlFor="whIssueNoFilter" className="text-sm font-semibold text-slate-700 whitespace-nowrap">WH Issue No</label>
+                        <div className="relative flex items-center">
+                            <MagnifyingGlassIcon className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
+                            <input
+                                id="whIssueNoFilter"
+                                type="text"
+                                value={filterWhIssueNo}
+                                onChange={(e) => setFilterWhIssueNo(e.target.value)}
+                                placeholder="Filter WH Issue No..."
+                                className="bg-white text-slate-700 border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 py-2 pl-9 pr-8 text-sm font-medium shadow-sm w-48 sm:w-56 placeholder-slate-400"
+                            />
+                            {filterWhIssueNo && (
+                                <button
+                                    type="button"
+                                    onClick={() => setFilterWhIssueNo('')}
+                                    className="absolute right-2.5 text-slate-400 hover:text-slate-600"
+                                    title="Clear WH Issue No filter"
+                                    aria-label="Clear WH Issue No filter"
+                                >
+                                    <XMarkIcon className="w-4 h-4" />
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                        <label htmlFor="finYear" className="text-sm font-semibold text-slate-700 whitespace-nowrap">Fin. Year</label>
+                        <select
+                            id="finYear"
+                            value={selectedYear}
+                            onChange={(e) => setSelectedYear(e.target.value)}
+                            className="bg-white text-slate-700 border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 py-2 pl-4 pr-10 text-sm font-medium shadow-sm transition-all hover:bg-slate-50 cursor-pointer"
+                        >
+                            {finYears.map(year => (
+                                <option key={year.id} value={year.id}>{year.year}</option>
+                            ))}
+                        </select>
+                    </div>
                 </div>
             </div>
 
