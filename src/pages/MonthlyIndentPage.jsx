@@ -351,7 +351,7 @@ export default function MonthlyIndentPage() {
                                     </svg>
                                     Delete
                                   </button>
-                                ) : (
+                                ) : (monthlyUserType !== 'DHS' || indent.indentAvailable !== false) ? (
                                   <button 
                                     disabled={isIndentDownloading}
                                     onClick={() => handleDownload(nocId, 'INDENT')}
@@ -375,6 +375,8 @@ export default function MonthlyIndentPage() {
                                       </>
                                     )}
                                   </button>
+                                ) : (
+                                  <span className="text-slate-300 text-xs">—</span>
                                 )}
                               </td>
 

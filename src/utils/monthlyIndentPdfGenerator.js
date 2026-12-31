@@ -104,26 +104,92 @@ export const generateMonthlyIndentPDF = async (idOrData, user, docType = 'INDENT
       return 'Drug';
     };
 
-    // --- Items Table ---
-    const tableBody = items.map((item, idx) => [
-      idx + 1,
-      item.ITEMCODE || item.ItemCode || '—',
-      item.ITEMNAME || item.ItemName || '—',
-      getItemCategory(item),
-      item.STRENGTH1 || item.Strength1 || '—',
-      item.UNIT || item.Unit || '—',
-      item.REQUESTEDQTY || item.requestedqty || '0',
-      item.WHSTOCK || item.whStock || '0'
-    ]);
+    const isNocDoc = docType === 'NOC';
+    const headerStatus = String(header?.STATUS || header?.status || '').trim().toUpperCase();
+    const isCompletedHeader = headerStatus === 'COMPLETED' || headerStatus === 'C';
+    const hasApprovedField = items.some((it) => it && (it.APPROVEDQTY !== undefined || it.approvedqty !== undefined));
+    const hasBookedField = items.some((it) => it && (it.BOOKEDQTY !== undefined || it.bookedqty !== undefined));
+    const hasAnyBookedQty = items.some((it) => Number(it?.BOOKEDQTY ?? it?.bookedqty ?? 0) > 0);
+    const useCompletedBookedIndent = !isNocDoc && isCompletedHeader && hasBookedField && hasAnyBookedQty;
 
-    autoTable(doc, {
-      startY: 120,
-      head: [['Sl. No.', 'Item Code', 'Item Name', 'Category', 'Strength', 'Unit', 'Requested Qty', 'Warehouse Stock']],
-      body: tableBody.length > 0 ? tableBody : [['—', '—', 'No items found', '—', '—', '—', '0', '0']],
-      theme: 'grid',
-      styles: { fontSize: 8, cellPadding: 4, lineColor: [200, 200, 200], lineWidth: 0.5 },
-      headStyles: { fillColor: [30, 62, 44], textColor: [255, 255, 255], fontStyle: 'bold' },
-      columnStyles: {
+    const filteredItems = isNocDoc
+      ? (hasApprovedField
+          ? items.filter((it) => Number(it?.APPROVEDQTY ?? it?.approvedqty ?? 0) > 0)
+          : items)
+      : (useCompletedBookedIndent
+          ? items.filter((it) => Number(it?.BOOKEDQTY ?? it?.bookedqty ?? 0) > 0)
+          : items);
+
+    // --- Items Table ---
+    let tableHead;
+    let tableBody;
+    let columnStyles;
+    let emptyRow;
+
+    if (isNocDoc) {
+      tableHead = [['Sl. No.', 'Item Code', 'Item Name', 'Category', 'Strength', 'Unit', 'Requested Qty', 'NOC Approved Qty', 'CGMSCL Remarks']];
+      emptyRow = ['—', '—', 'No NOC items found', '—', '—', '—', '0', '0', '—'];
+      tableBody = filteredItems.map((item, idx) => [
+        idx + 1,
+        item.ITEMCODE || item.ItemCode || '—',
+        item.ITEMNAME || item.ItemName || '—',
+        getItemCategory(item),
+        item.STRENGTH1 || item.Strength1 || '—',
+        item.UNIT || item.Unit || '—',
+        item.REQUESTEDQTY ?? item.requestedqty ?? 0,
+        item.APPROVEDQTY ?? item.approvedqty ?? 0,
+        item.CGMSCLREMARKS || item.CGMSCLRemarks || item.cgmsclRemarks || '—'
+      ]);
+      columnStyles = {
+        0: { halign: 'center', cellWidth: 28 },
+        1: { cellWidth: 50 },
+        2: { cellWidth: 115 },
+        3: { cellWidth: 55 },
+        4: { cellWidth: 52 },
+        5: { cellWidth: 40 },
+        6: { halign: 'right', cellWidth: 50 },
+        7: { halign: 'right', cellWidth: 55 },
+        8: { cellWidth: 70 }
+      };
+    } else if (useCompletedBookedIndent) {
+      tableHead = [['Sl. No.', 'Item Code', 'Item Name', 'Category', 'Strength', 'Unit', 'Requested Qty', 'Indent Qty', 'Warehouse Stock']];
+      emptyRow = ['—', '—', 'No indent items found', '—', '—', '—', '0', '0', '0'];
+      tableBody = filteredItems.map((item, idx) => [
+        idx + 1,
+        item.ITEMCODE || item.ItemCode || '—',
+        item.ITEMNAME || item.ItemName || '—',
+        getItemCategory(item),
+        item.STRENGTH1 || item.Strength1 || '—',
+        item.UNIT || item.Unit || '—',
+        item.REQUESTEDQTY ?? item.requestedqty ?? 0,
+        item.BOOKEDQTY ?? item.bookedqty ?? 0,
+        item.WHSTOCK ?? item.whStock ?? 0
+      ]);
+      columnStyles = {
+        0: { halign: 'center', cellWidth: 28 },
+        1: { cellWidth: 50 },
+        2: { cellWidth: 115 },
+        3: { cellWidth: 55 },
+        4: { cellWidth: 52 },
+        5: { cellWidth: 40 },
+        6: { halign: 'right', cellWidth: 50 },
+        7: { halign: 'right', cellWidth: 55 },
+        8: { halign: 'right', cellWidth: 70 }
+      };
+    } else {
+      tableHead = [['Sl. No.', 'Item Code', 'Item Name', 'Category', 'Strength', 'Unit', 'Requested Qty', 'Warehouse Stock']];
+      emptyRow = ['—', '—', 'No items found', '—', '—', '—', '0', '0'];
+      tableBody = filteredItems.map((item, idx) => [
+        idx + 1,
+        item.ITEMCODE || item.ItemCode || '—',
+        item.ITEMNAME || item.ItemName || '—',
+        getItemCategory(item),
+        item.STRENGTH1 || item.Strength1 || '—',
+        item.UNIT || item.Unit || '—',
+        item.REQUESTEDQTY || item.requestedqty || '0',
+        item.WHSTOCK || item.whStock || '0'
+      ]);
+      columnStyles = {
         0: { halign: 'center', cellWidth: 30 },
         1: { cellWidth: 55 },
         2: { cellWidth: 140 },
@@ -132,7 +198,17 @@ export const generateMonthlyIndentPDF = async (idOrData, user, docType = 'INDENT
         5: { cellWidth: 45 },
         6: { halign: 'right', cellWidth: 55 },
         7: { halign: 'right', cellWidth: 55 }
-      }
+      };
+    }
+
+    autoTable(doc, {
+      startY: 120,
+      head: tableHead,
+      body: tableBody.length > 0 ? tableBody : [emptyRow],
+      theme: 'grid',
+      styles: { fontSize: 8, cellPadding: 4, lineColor: [200, 200, 200], lineWidth: 0.5 },
+      headStyles: { fillColor: [30, 62, 44], textColor: [255, 255, 255], fontStyle: 'bold' },
+      columnStyles
     });
 
     const finalY = doc.lastAutoTable ? doc.lastAutoTable.finalY : 140;
